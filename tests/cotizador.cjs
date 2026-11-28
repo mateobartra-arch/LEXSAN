@@ -73,6 +73,10 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
  await page.getByRole("button",{name:"← Volver"}).click();
  await page.locator(".cz-list tbody tr").filter({hasText:"5001-"+yy}).getByRole("button",{name:"Copiar"}).click();
  assert.equal(await page.locator("#cz-number").inputValue(),"5003");
+ // Supermix nueva arranca con el juego típico del catálogo.
+ const typical=await page.evaluate(()=>{db.quoteLibrary.costSets=[{id:"rad",label:"Radiador",default:true,items:[{group:"Equipos utilizados",desc:"Compresora",unit:"hora",qty:1,price:15},{group:"Mano de obra",desc:"Técnico especializado primero",unit:"hora",qty:8,price:18.75}]}];czBack();czNew("supermix");return czCurrent().quote.lines.map(l=>l.desc+":"+l.qty).join(",");});
+ assert.equal(typical,"Compresora:1,Técnico especializado primero:8");
+ assert.equal(await page.locator("#cz-t-sum").innerText(),"165.00");
  await page.screenshot({path:"test-results/cz-hoja.png",fullPage:true});
  assert.deepEqual(errors,[]);
  await browser.close();console.log("PASS: hoja editable Raciemsa, Supermix y general, PDF, copia.");

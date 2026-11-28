@@ -90,6 +90,7 @@ function czNew(type) {
     const id = czSegmentClient(type);
     if (!id) return toast("Ese cliente no está registrado.");
     czUseClient(t, id);
+    if (type === "supermix") { const set = czCostSets().find(x => x.default) || czCostSets()[0]; if (set) t.quote.lines = czSetLines(set); }
   } else {
     t.quote.bankAccounts = defaultBankAccounts(quoteIssuer(t).id);
   }
@@ -111,6 +112,14 @@ function czCopy(id) {
   save();
   czOpen(t.id);
   toast("Copia lista. Cambia lo necesario; tendrá un número nuevo.");
+}
+/* Juegos de conceptos típicos de Supermix (catálogo privado). */
+function czCostSets() { return (db.quoteLibrary?.costSets || []).filter(x => Array.isArray(x.items) && x.items.length); }
+function czSetLines(set) { return set.items.map(x => ({ desc: x.desc, qty: Number(x.qty) || 1, price: Number(x.price) || 0, costGroup: x.group, unit: x.unit || "und" })); }
+function czLoadSet(id) {
+  const t = czCurrent(), set = czCostSets().find(x => x.id === id); if (!czEditable(t) || !set) return;
+  if (t.quote.lines.length && !confirm("¿Reemplazar los ítems de la tabla por los típicos de «" + set.label + "»?")) return czRender();
+  t.quote.lines = czSetLines(set); save(); czRender();
 }
 function czOpen(id) { cz.view = "edit"; cz.id = id; modal = id; tab = "evaluacion"; czRender(); window.scrollTo(0, 0); }
 function czBack() { cz.view = "home"; cz.id = null; modal = null; czRender(); window.scrollTo(0, 0); }
@@ -189,12 +198,13 @@ function czClientBlock(t, mode, type) {
     : `<span>${esc(c?.name || nc.name || "")}</span>`;
   return { ruc, name, lists: type === "general" && mode !== "pdf" ? `<datalist id="cz-clients">${db.clients.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("")}</datalist><datalist id="cz-names">${db.clients.map(x => `<option value="${esc(x.name)}"></option>`).join("")}</datalist>` : "" };
 }
+const czKV = (label, value) => `<div class="kv"><span class="k">${label}:</span><span class="v">${value}</span></div>`;
 function czSellerRows(t, mode) {
   const s = t.quote.seller || {};
-  return `<div>FECHA: ${czField(mode, czDate(t.quote.date), "czDateInput(this.value)", { size: 10 })}</div>
-    <div>ASESORA: ${czField(mode, s.name, "czSet('seller','name',this.value)", { ph: "Nombre" })}</div>
-    <div>CORREO: ${czField(mode, s.email, "czSet('seller','email',this.value)", { ph: "correo", cls: "lnk" })}</div>
-    <div>CELULAR: ${czField(mode, s.phone, "czSet('seller','phone',this.value)", { ph: "celular", size: 11 })}</div>`;
+  return czKV("FECHA", czField(mode, czDate(t.quote.date), "czDateInput(this.value)", { size: 10 }))
+    + czKV("ASESORA", czField(mode, s.name, "czSet('seller','name',this.value)", { ph: "Nombre" }))
+    + czKV("CORREO", czField(mode, s.email, "czSet('seller','email',this.value)", { ph: "correo", cls: "lnk" }))
+    + czKV("CELULAR", czField(mode, s.phone, "czSet('seller','phone',this.value)", { ph: "celular", size: 11 }));
 }
 
 /* ---------- Hoja: general y Raciemsa ---------- */
@@ -228,11 +238,10 @@ function czSheetStandard(t, mode, type) {
   const hasDesc = editable || String(annex.body || "").trim() || String(annex.title || t.equipment || "").trim();
   return `<div class="sheet sheet-${type}">${czLetterhead(t, kind)}
     <div class="sh-head2"><div class="sh-l">
-      <div>RUC: ${cb.ruc}</div>
-      <div>ATENCION: ${cb.name}</div>
-      <div>CLIENTE: ${czField(mode, q.customer?.contact, "czSet('customer','contact',this.value)", { ph: "Ing. Nombre" })}</div>
-      <div>CELULAR: ${czField(mode, q.customer?.phone, "czSet('customer','phone',this.value)", { ph: "celular", size: 11 })}</div>
-    </div><div class="sh-r"><div class="sh-numline">COTIZACION: ${czNumberField(t, mode)}</div>${czSellerRows(t, mode)}</div></div>${cb.lists}
+      ${czKV("RUC", cb.ruc)}${czKV("ATENCION", cb.name)}
+      ${czKV("CLIENTE", czField(mode, q.customer?.contact, "czSet('customer','contact',this.value)", { ph: "Ing. Nombre" }))}
+      ${czKV("CELULAR", czField(mode, q.customer?.phone, "czSet('customer','phone',this.value)", { ph: "celular", size: 11 }))}
+    </div><div class="sh-r"><div class="kv sh-numline"><span class="k">COTIZACION:</span><span class="v">${czNumberField(t, mode)}</span></div>${czSellerRows(t, mode)}</div></div>${cb.lists}
     <table class="sh-items"><thead><tr><th>CANT.</th><th>COD.</th><th>DESCRIPCION</th><th>P.UNIT.</th><th>IMPORTE</th>${editable ? '<th class="no-pdf sh-x"></th>' : ""}</tr></thead><tbody>${rows}${filler}</tbody></table>
     ${editable ? `<div class="no-pdf cz-under"><button class="button outline sm" onclick="czAddLine()">＋ Agregar fila</button><span>COD.: placa o código de la unidad.</span></div>` : ""}
     <div class="sh-bottom"><table class="sh-terms"><caption>TERMINOS Y CONDICIONES</caption>${terms}</table><table class="sh-totals">${totals}</table></div>
@@ -268,18 +277,16 @@ function czSheetSupermix(t, mode) {
         ${editable ? `<td class="no-pdf sh-x"><button class="cz-x" title="Quitar fila" onclick="czRemoveLine(${i})">×</button></td>` : ""}</tr>`;
     });
   });
-  const picker = editable ? `<div class="no-pdf cz-under"><select onchange="czAddConcept(this.value);this.value=''"><option value="">＋ Agregar concepto…</option>${czGroups.map(g => { const list = quoteCostCatalog().map((x, i) => [x, i]).filter(([x]) => x.group === g); return `<optgroup label="${g}">${list.map(([x, i]) => `<option value="cat:${i}">${esc(x.desc)} · ${esc(x.unit)} · ${czNum(x.price)}</option>`).join("")}<option value="free:${g}">Otro concepto de ${g.toLowerCase()}…</option></optgroup>`; }).join("")}</select><span>Las cantidades y precios se escriben en la tabla.</span></div>` : "";
+  const picker = editable ? `<div class="no-pdf cz-under"><select onchange="czAddConcept(this.value);this.value=''"><option value="">＋ Agregar concepto…</option>${czGroups.map(g => { const list = quoteCostCatalog().map((x, i) => [x, i]).filter(([x]) => x.group === g); return `<optgroup label="${g}">${list.map(([x, i]) => `<option value="cat:${i}">${esc(x.desc)} · ${esc(x.unit)} · ${czNum(x.price)}</option>`).join("")}<option value="free:${g}">Otro concepto de ${g.toLowerCase()}…</option></optgroup>`; }).join("")}</select>${czCostSets().length ? `<select onchange="czLoadSet(this.value);this.value=''"><option value="">↺ Ítems típicos de…</option>${czCostSets().map(x => `<option value="${esc(x.id)}">${esc(x.label)}</option>`).join("")}</select>` : ""}<span>Cambia cantidades y precios en la tabla; quita con ×.</span></div>` : "";
   const gg = editable ? `<input class="ed ed-c" value="${esc(q.overheadPercent ?? 16)}" size="3" oninput="czOverhead(this.value)">%` : esc(q.overheadPercent ?? 16) + "%";
   const conds = [["payment", "Forma de Pago"], ["taxes", "Impuestos"], ["deadline", "Tiempo de Entrega"]]
     .map(([k, label]) => `<div class="sm-cond"><span>${label}</span><span>:</span>${czField(mode, cond[k], `czSet('conditions','${k}',this.value)`, { cls: "ed-wide" })}</div>`).join("");
   return `<div class="sheet sheet-supermix">${czLetterhead(t, "pn")}
-    <div class="sm-head">
-      <div></div><div class="sh-numline">COTIZACION: ${czNumberField(t, mode)}</div>
-      <div>RUC: <span>${esc(c?.id || "")}</span></div><div>FECHA: ${czField(mode, czDate(q.date), "czDateInput(this.value)", { size: 10 })}</div>
-      <div>CLIENTE: <span>${esc(c?.name || "")}</span></div><div>ASESORA: ${czField(mode, q.seller?.name, "czSet('seller','name',this.value)", { ph: "Nombre" })}</div>
-      <div>ATENCION: ${czField(mode, q.customer?.contact, "czSet('customer','contact',this.value)", { ph: "Ing. Nombre" })}</div><div>CORREO: ${czField(mode, q.seller?.email, "czSet('seller','email',this.value)", { cls: "lnk" })}</div>
-      <div>CELULAR: ${czField(mode, q.customer?.phone, "czSet('customer','phone',this.value)", { ph: "celular", size: 11 })}</div><div>CELULAR: ${czField(mode, q.seller?.phone, "czSet('seller','phone',this.value)", { size: 11 })}</div>
-    </div>
+    <div class="sm-head"><div class="sh-l">
+      ${czKV("RUC", `<span>${esc(c?.id || "")}</span>`)}${czKV("CLIENTE", `<span>${esc(c?.name || "")}</span>`)}
+      ${czKV("ATENCION", czField(mode, q.customer?.contact, "czSet('customer','contact',this.value)", { ph: "Ing. Nombre" }))}
+      ${czKV("CELULAR", czField(mode, q.customer?.phone, "czSet('customer','phone',this.value)", { ph: "celular", size: 11 }))}
+    </div><div class="sh-r"><div class="kv sh-numline"><span class="k">COTIZACION:</span><span class="v">${czNumberField(t, mode)}</span></div>${czSellerRows(t, mode)}</div></div>
     <p class="sm-intro">Mediante la presente nos dirigimos a Uds. Con el fin de hacerles llegar nuestra cotización<br>Por: SERVICIO DE 01. ${czField(mode, t.equipment, "czTitle(this.value)", { cls: "ed-wide up", ph: "MANTENIMIENTO Y REPARACION DE RADIADOR DE H2O" })} COD: ${czField(mode, t.serial, "czSerial(this.value)", { cls: "up", ph: "SMIX-___", size: 10 })}</p>
     <table class="sm-cost"><thead><tr><th>ITEM</th><th>DESCRIPCION</th><th>UNIDAD</th><th>CANT</th><th>PRECIO UNITARIO (SOLES)</th><th>PRECIO TOTAL (SOLES)</th>${editable ? '<th class="no-pdf sh-x"></th>' : ""}</tr></thead>
       <tbody><tr class="sm-code"><td></td><td colspan="5">CODIGO : ${czField(mode, [t.serial, t.vehicle?.brand].filter(Boolean).join(" - "), "czCodeLine(this.value)", { cls: "ed-wide up", ph: "código y modelo (ej.: SMIX-334 - INTERNATIONAL WORKSTAR)" })}</td>${xcell}</tr>${body}<tr class="sm-spacer"><td></td><td></td><td></td><td></td><td></td><td></td>${xcell}</tr></tbody></table>
@@ -510,8 +517,11 @@ document.addEventListener("paste", e => {
   e.preventDefault(); document.execCommand("insertText", false, text);
 });
 /* Todo el portal se reduce a esta pantalla. */
-render = function () { czRender(); };
+// Una sincronización no redibuja la hoja mientras alguien escribe en ella.
+render = function () { if (cz.view === "edit" && document.activeElement?.closest?.(".cz-paper")) return; czRender(); };
 go = function () { cz.view = "home"; cz.id = null; modal = null; czRender(); };
 renderTicketModal = function () { if (cz.view === "edit") czRender(); };
 openTicket = function (id) { czOpen(id); };
 closeModal = function () { document.getElementById("modal-root").innerHTML = ""; };
+// El portal antiguo se dibuja antes de cargar este archivo: se reemplaza de inmediato.
+if (LexStore.mode === "local" || LexSession.ready) czRender();

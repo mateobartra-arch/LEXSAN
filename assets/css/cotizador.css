@@ -191,3 +191,39 @@
 .sheet .sh-terms caption { color: #111; }
 .sheet .ft p { color: #222; }
 .sheet .sh-totals .sh-tv td:first-child { white-space: nowrap; }
+
+/* ---------- Orden y contraste (v2) ---------- */
+/* Logo: la R va sobre una placa blanca para que no se pierda en el naranja. */
+.lh-pn .lh-logo img { width: 60px; background: #fff; padding: 5px; border-radius: 8px; box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }
+.lh-pn .lh-logo span { font-weight: 700; color: #111; text-shadow: 0 0 6px rgba(255, 255, 255, .85); margin-top: 4px; }
+.lh-sac .lh-logo img { width: 66px; }
+/* Membrete derecho: solo nombre, RUC, web y teléfono, más legible. */
+.lh-right { top: 18px; font-size: 12.5px; line-height: 1.3; }
+.lh-right .lh-name { font-size: 18px; letter-spacing: .3px; }
+.lh-pn .lh-right { color: #111; }
+.lh-sac .lh-right { top: 14px; }
+/* Cabecera de datos: etiqueta y valor en columnas, mismo orden de siempre. */
+.sh-head2, .sm-head { display: grid; grid-template-columns: 1.15fr 1fr; gap: 0 28px; margin: 8px 0 0; padding: 10px 14px; border-top: 2px solid #222; border-bottom: 2px solid #222; }
+.sm-head { margin-left: 0; }
+.sh-head2 .sh-l, .sm-head .sh-l { padding: 0; align-self: end; }
+.sh-head2 .sh-r, .sm-head .sh-r { padding: 0; }
+.sheet .kv { display: grid; grid-template-columns: 86px 1fr; align-items: baseline; line-height: 1.55; white-space: nowrap; }
+.sheet .kv .k { font-weight: 700; color: #111; }
+.sheet .kv .v { overflow: hidden; text-overflow: ellipsis; }
+.sheet .kv.sh-numline { grid-template-columns: 112px 1fr; font-size: 16px; margin-bottom: 2px; }
+.sheet .kv.sh-numline .k { color: #c2410c; }
+.sheet .kv .ed { width: 100%; max-width: none; box-sizing: border-box; }
+.sheet .kv.sh-numline .ed { width: 84px; }
+.sm-head > div:nth-child(even) { padding-left: 0; }
+/* Tablas con bordes y encabezados más marcados. */
+.sh-items th { background: #f1f1f1; border-color: #111; }
+.sh-items td { border-left-color: #111; border-right-color: #111; }
+.sm-cost td, .sm-cost th, .sm-totals td { border-color: #111; }
+.sm-cost tbody tr:nth-child(even):not(.sm-group):not(.sm-code) td:not(.sh-x) { background: #fffaf6; }
+.sm-intro { font-size: 14.5px; }
+.sm-price { font-size: 18px; letter-spacing: .3px; }
+.bk th { background: #f1f1f1; }
+.sheet .kv .v { overflow: visible; text-overflow: clip; }
+.sheet .kv .lnk, .sheet .kv .ed.lnk { font-size: 12.5px; letter-spacing: -.1px; }
+.sheet .sh-r .kv { grid-template-columns: 78px 1fr; }
+.sheet .sh-r .kv.sh-numline { grid-template-columns: 118px 1fr; }
