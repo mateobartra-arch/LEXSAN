@@ -1,6 +1,6 @@
 # Portal LEXSAN Radiadores S.A.C.
 
-Sistema de gestión interno de LEXSAN (Arequipa): clientes, recepción, evaluación, cotizaciones con PDF, aprobación, órdenes de trabajo, pagos y adelantos, inventario, compras y gastos, registro diario y reportes. Lo inició Codex (OpenAI); desde el 16/11/2026 lo continúa Claude Code. Todo el trabajo y la comunicación van en español.
+Cotizador de LEXSAN (Arequipa). Desde el 28/11/2026 el portal muestra **solo cotizaciones**: una pantalla con tres tipos (general, Supermix, Raciemsa) y la lista de cotizaciones, y un formulario de una sola página cuyo entregable es el PDF. Lo arma `assets/js/cotizador.js` (cargado al final; reemplaza `render`, `go`, `openTicket` y `renderTicketModal`) con `assets/css/cotizador.css`. Los demás módulos heredados (seguimiento, facturación, inventario, gastos, reportes) siguen en el código pero no se muestran; no reintroducir menús ni ventanas sin que lo pidan. El usuario pidió explícitamente simplicidad: evitar botones, opciones y ventanas extra. Lo inició Codex (OpenAI); desde el 16/11/2026 lo continúa Claude Code. Todo el trabajo y la comunicación van en español.
 
 ## Stack
 
@@ -19,6 +19,7 @@ Sistema de gestión interno de LEXSAN (Arequipa): clientes, recepción, evaluaci
 | Compilar en modo local | `npm run build` |
 | Compilar para producción (Firebase) | `node scripts/build.cjs --production` (necesita `config/firebase.local.json`) |
 | Pruebas de dominio | `npm test` |
+| Prueba del cotizador (los tres tipos y sus PDF) | `node tests/cotizador.cjs` (servidor local corriendo y Edge). Las pruebas de interfaz antiguas (`flow`, `quote-*`, `daily`…) son de la interfaz anterior y ya no aplican |
 | Flujo completo por interfaz | `npm run test:e2e` (necesita el servidor corriendo y Edge) |
 | Regresiones | `npm run test:regression` |
 | Reglas de Firestore | `npm run test:rules` (necesita Java y Firebase CLI) |

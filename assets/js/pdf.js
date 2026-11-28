@@ -388,7 +388,7 @@ function buildLexsanPDF(t, c, kind) {
       pdf.paragraph(t.equipment, 314, 148, 220, 9.9, 12, PDF_BLACK, true);
       pdf.paragraph(serialText, 314, identityY, 220, 8.5, 11, PDF_GRAY);
       y = 117 + boxHeight + 18;
-      paragraph(
+      if (kind !== "quote") paragraph(
         "Referencia: " +
           cid(t.id) +
           " | " +
@@ -397,7 +397,12 @@ function buildLexsanPDF(t, c, kind) {
         8.4,
         12,
       );
-      if (kind === "quote" || c.contact || c.email || c.phone)
+      if (kind === "quote") {
+        // Solo los datos de contacto que existen; «Att.» ya va en el formato carta.
+        const who = t.quote.customer?.contact ?? c.contact, cell = t.quote.customer?.phone ?? c.phone;
+        const parts = [!t.quote.letter && who && "Atención: " + who, cell && "Celular: " + cell, c.email && "Correo: " + c.email].filter(Boolean);
+        if (parts.length) paragraph(parts.join(" | "), 8.6, 12);
+      } else if (c.contact || c.email || c.phone)
         paragraph(
           "Contacto: " +
             (c.contact || "No registrado") +
@@ -409,7 +414,7 @@ function buildLexsanPDF(t, c, kind) {
           11,
         );
     } else {
-      pdf.text("Continuación · " + cid(t.id), 44, 122, 9, false, PDF_GRAY);
+      pdf.text("Continuación · " + (kind === "quote" && t.quote.number ? "Cotización N.º " + t.quote.number : cid(t.id)), 44, 122, 9, false, PDF_GRAY);
       y = 142;
     }
   }
