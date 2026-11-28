@@ -35,6 +35,13 @@ const fs = require("node:fs"),
     outfile: "dist/assets/js/firebase-adapter.js",
     minify: true,
   });
+  await esbuild.build({
+    entryPoints: ["assets/js/pdf-export.js"],
+    bundle: true,
+    format: "esm",
+    outfile: "dist/assets/js/pdf-export.js",
+    minify: true,
+  });
   fs.mkdirSync("dist/assets/vendor/pdfjs", { recursive: true });
   await esbuild.build({
     entryPoints: ["assets/js/client-file-reader.js"],

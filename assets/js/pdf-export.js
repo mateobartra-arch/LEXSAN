@@ -1,0 +1,26 @@
+/* Convierte las hojas de cotización (HTML tamaño A4) en un PDF idéntico a lo que se ve.
+   Se empaqueta con esbuild y se carga solo al descargar. */
+import { jsPDF } from "jspdf";
+import html2canvas from "html2canvas";
+
+export async function exportSheets(sheets, filename) {
+  const pdf = new jsPDF({ unit: "mm", format: "a4", compress: true });
+  let first = true;
+  for (const sheet of sheets) {
+    const canvas = await html2canvas(sheet, { scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false });
+    // Una hoja más larga que A4 se reparte en varias páginas.
+    const pageHeight = Math.round(canvas.width * 297 / 210);
+    for (let top = 0; top < canvas.height - 4; top += pageHeight) {
+      const slice = document.createElement("canvas");
+      slice.width = canvas.width;
+      slice.height = Math.min(pageHeight, canvas.height - top);
+      const ctx = slice.getContext("2d");
+      ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, slice.width, slice.height);
+      ctx.drawImage(canvas, 0, top, canvas.width, slice.height, 0, 0, canvas.width, slice.height);
+      if (!first) pdf.addPage();
+      first = false;
+      pdf.addImage(slice.toDataURL("image/jpeg", 0.9), "JPEG", 0, 0, 210, slice.height * 210 / canvas.width);
+    }
+  }
+  pdf.save(filename);
+}
