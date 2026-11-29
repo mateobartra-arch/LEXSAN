@@ -22,6 +22,12 @@
     ) {
       gross = money(q.gross);
       base = money(gross / 1.18);
+    } else if (
+      Number(q.grossTarget) > 0 &&
+      Math.abs(gross - Number(q.grossTarget)) <= 0.05
+    ) {
+      // Total redondo escrito con IGV (2000 → base 1694.92): se respeta si la base lo da a centavos; el IGV absorbe la diferencia.
+      gross = money(q.grossTarget);
     }
     return {
       sum,

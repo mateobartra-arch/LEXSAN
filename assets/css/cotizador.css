@@ -276,3 +276,8 @@
 .sheet .sh-cellphotos.n3 img { max-width: 140px; max-height: 130px; }
 .sheet .sh-cellphotos .cz-x { position: absolute; top: 2px; right: 2px; background: #fff; border-radius: 50%; }
 .sheet .cz-dropzone-sm { padding: 8px 10px; margin: 4px 0; font-size: 12px; width: 92%; box-sizing: border-box; }
+
+/* Aviso: la unidad ya se cotizó antes. */
+.cz-history { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 6px 0 10px; padding: 8px 12px; border: 1px solid #b2ddff; background: #eff8ff; border-radius: 8px; font-size: 13px; color: #1d2939; }
+.cz-history[hidden] { display: none; }
+.cz-history span { flex: 1; min-width: 220px; }

@@ -228,8 +228,8 @@ function czSheetStandard(t, mode, type) {
   const rows = q.lines.map((l, i) => `<tr>
       <td class="c">${editable ? `<input class="ed ed-c" value="${esc(l.qty)}" oninput="czLine(${i},'qty',this.value)">` : esc(czNum(l.qty))}</td>
       <td class="c">${czField(mode, l.code ?? t.serial ?? "", `czLine(${i},'code',this.value)`, { cls: "ed-c", ph: "cód." })}</td>
-      <td>${czField(mode, l.desc, `czLine(${i},'desc',this.value)`, { cls: "ed-wide", ph: "Descripción del trabajo o producto" })}</td>
-      <td class="r">${editable ? `<input class="ed ed-r" value="${esc(czMoney(l.price))}" onfocus="this.value=czLineRaw(${i})" onblur="this.value=czMoney(czLineRaw(${i}))" oninput="czLine(${i},'price',this.value)">` : czMoney(l.price)}</td>
+      <td>${czField(mode, l.desc, `czLine(${i},'desc',this.value)`, { cls: "ed-wide", ph: "Descripción del trabajo o producto", list: "cz-lines" })}</td>
+      <td class="r">${editable ? `<input class="ed ed-r" id="cz-p-${i}" value="${esc(czMoney(l.price))}" onfocus="this.value=czLineRaw(${i});this.select()" onblur="this.value=czMoney(czLineRaw(${i}))" oninput="czLine(${i},'price',this.value)">` : czMoney(l.price)}</td>
       <td class="r" id="cz-a-${i}">${czMoney(round(l.qty * l.price))}</td>
       ${editable ? `<td class="no-pdf sh-x"><button class="cz-x" title="Quitar fila" onclick="czRemoveLine(${i})">×</button></td>` : ""}</tr>`).join("");
   const hasPhotos = (quotePhotos.get(t) || []).length > 0;
@@ -241,7 +241,7 @@ function czSheetStandard(t, mode, type) {
        <tr><td>DESCUENTO</td><td class="b">${discount}</td></tr>
        <tr><td>VALOR DE VENTA</td><td class="b hl" id="cz-t-base">${czMoney(v.base)}</td></tr>
        <tr><td>IGV</td><td id="cz-t-igv">${czMoney(v.igv)}</td></tr>
-       <tr><td>TOTAL</td><td class="b" id="cz-t-gross">${czMoney(v.gross)}</td></tr>`
+       <tr><td>TOTAL</td><td class="b">${editable ? `<input class="ed ed-r" id="cz-t-gross" value="${esc(czMoney(v.gross))}" title="Escribe el total con IGV y se calcula el precio" onfocus="this.value=czRaw(calc(czCurrent()).gross);this.select()" onblur="this.value=czMoney(calc(czCurrent()).gross)" oninput="czTotal(this.value)">` : `<span id="cz-t-gross">${czMoney(v.gross)}</span>`}</td></tr>`
     : `<tr><td>SUB TOTAL</td><td id="cz-t-sum">${czMoney(v.sum)}</td></tr>
        <tr><td>DESCUENTO</td><td class="b hl">${discount}</td></tr>
        <tr class="sh-tv"><td>TOTAL VALORIZADO CONTRACTUAL (NO INCLUYE IGV)</td><td class="b" id="cz-t-base">${czMoney(v.base)}</td></tr>`;
@@ -258,7 +258,7 @@ function czSheetStandard(t, mode, type) {
       ${czKV("CELULAR", czField(mode, q.customer?.phone, "czSet('customer','phone',this.value)", { ph: "celular", size: 11 }))}
     </div><div class="sh-r"><div class="kv sh-numline"><span class="k">COTIZACION:</span><span class="v">${czNumberField(t, mode)}</span></div>${czSellerRows(t, mode)}</div></div>${cb.lists}
     <table class="sh-items"><thead><tr><th>CANT.</th><th>COD.</th><th>DESCRIPCION</th><th>P.UNIT.</th><th>IMPORTE</th>${editable ? '<th class="no-pdf sh-x"></th>' : ""}</tr></thead><tbody>${rows}${filler}</tbody></table>
-    ${editable ? `<div class="no-pdf cz-under"><button class="button outline sm" onclick="czAddLine()">＋ Agregar fila</button><span>COD.: placa o código de la unidad.</span></div>` : ""}
+    ${editable ? `<div class="no-pdf cz-under"><button class="button outline sm" onclick="czAddLine()">＋ Agregar fila</button><span>COD.: placa o código de la unidad. El precio usual se pone solo; cámbialo si hace falta.${type === "general" ? " En TOTAL puedes escribir el total con IGV." : ""}</span>${czLineOptions(t)}</div>${czHistoryBox(t)}` : ""}
     <div class="sh-bottom"><table class="sh-terms"><caption>TERMINOS Y CONDICIONES</caption>${terms}</table><table class="sh-totals">${totals}</table></div>
     ${czFooter(kind)}</div>
   <div class="sheet sheet-${type}">${czLetterhead(t, kind)}
@@ -304,7 +304,7 @@ function czSheetSupermix(t, mode) {
     <p class="sm-intro">Mediante la presente nos dirigimos a Uds. Con el fin de hacerles llegar nuestra cotización<br>Por: SERVICIO DE 01. ${czField(mode, t.equipment, "czTitle(this.value)", { cls: "ed-wide up", ph: "MANTENIMIENTO Y REPARACION DE RADIADOR DE H2O" })} COD: ${czField(mode, t.serial, "czSerial(this.value)", { cls: "up", ph: "SMIX-___", size: 10 })}</p>
     <table class="sm-cost"><thead><tr><th>ITEM</th><th>DESCRIPCION</th><th>UNIDAD</th><th>CANT</th><th>PRECIO UNITARIO (SOLES)</th><th>PRECIO TOTAL (SOLES)</th>${editable ? '<th class="no-pdf sh-x"></th>' : ""}</tr></thead>
       <tbody><tr class="sm-code"><td></td><td colspan="5">CODIGO : ${czField(mode, [t.serial, t.vehicle?.brand].filter(Boolean).join(" - "), "czCodeLine(this.value)", { cls: "ed-wide up", ph: "código y modelo (ej.: SMIX-334 - INTERNATIONAL WORKSTAR)" })}</td>${xcell}</tr>${body}<tr class="sm-spacer"><td></td><td></td><td></td><td></td><td></td><td></td>${xcell}</tr></tbody></table>
-    ${picker}
+    ${picker}${editable ? czHistoryBox(t) : ""}
     <table class="sm-totals"><tr><td colspan="2">SUBTOTAL</td><td class="b" id="cz-t-sum">${czNum(v.sum)}</td></tr>
       <tr><td>GASTOS GENERALES Y UTILIDAD</td><td class="c">${gg}</td><td id="cz-t-over">${czNum(v.overhead)}</td></tr>
       ${q.discount ? `<tr><td colspan="2">DESCUENTO</td><td>-${czNum(q.discount)}</td></tr>` : ""}
@@ -353,17 +353,21 @@ function czSet(group, key, value) {
   save();
 }
 function czTitle(value) { const t = czCurrent(); if (!czEditable(t)) return; t.equipment = value; (t.quote.annex ||= {}).title = value; save(); }
-function czBrand(value) { const t = czCurrent(); if (!czEditable(t)) return; t.vehicle = { brand: value.trim(), model: "" }; save(); }
+function czBrand(value) {
+  const t = czCurrent(); if (!czEditable(t)) return;
+  t.vehicle = { brand: value.trim(), model: "" };
+  czResuggest(t); save(); czRefresh();
+}
 function czSerial(value) {
   const t = czCurrent(); if (!czEditable(t)) return;
   const old = t.serial; t.serial = value.trim();
   for (const l of t.quote.lines) if (!l.code || l.code === old) l.code = t.serial;
-  save();
+  save(); czHistoryRefresh();
 }
 function czCodeLine(value) {
   const t = czCurrent(); if (!czEditable(t)) return;
   const [code, ...rest] = value.split(" - ");
-  t.serial = code.trim(); t.vehicle = { brand: rest.join(" - ").trim(), model: "" }; save();
+  t.serial = code.trim(); t.vehicle = { brand: rest.join(" - ").trim(), model: "" }; save(); czHistoryRefresh();
 }
 function czDateInput(value) {
   const t = czCurrent(); if (!czEditable(t)) return;
@@ -373,20 +377,109 @@ function czDateInput(value) {
 function czLine(i, key, value) {
   const t = czCurrent(); if (!czEditable(t) || !t.quote.lines[i]) return;
   const line = t.quote.lines[i];
-  if (key === "qty" || key === "price") { const n = czParse(value); if (!Number.isFinite(n) || n < 0) return; line[key] = n; }
+  if (key === "qty" || key === "price") { const n = czParse(value); if (!Number.isFinite(n) || n < 0) return; line[key] = n; delete t.quote.grossTarget; if (key === "price") delete line.auto; }
   else line[key] = value;
+  if (key === "desc" && (!(Number(line.price) > 0) || line.auto)) {
+    const p = czSuggestPrice(t, value);
+    if (p) { line.price = p; line.auto = true; czShowPrice(i, p); }
+    else if (line.auto) { line.price = 0; delete line.auto; czShowPrice(i, 0); }
+  }
   save(); czRefresh();
+  if (key === "code") czHistoryRefresh();
 }
-function czDiscount(value) { const t = czCurrent(); if (!czEditable(t)) return; const n = czParse(value); if (!Number.isFinite(n) || n < 0) return; t.quote.discount = n; save(); czRefresh(); }
+function czDiscount(value) { const t = czCurrent(); if (!czEditable(t)) return; const n = czParse(value); if (!Number.isFinite(n) || n < 0) return; t.quote.discount = n; delete t.quote.grossTarget; save(); czRefresh(); }
 function czOverhead(value) { const t = czCurrent(); if (!czEditable(t)) return; const n = czParse(value); if (!Number.isFinite(n) || n < 0 || n > 100) return; t.quote.overheadPercent = n; save(); czRefresh(); }
 function czRefresh() {
   const t = czCurrent(); if (!t) return;
   const v = calc(t), sm = czTypeOf(t) === "supermix", f = sm ? czNum : czMoney;
-  const set = (id, text) => { const e = document.getElementById(id); if (e) e.textContent = text; };
+  const set = (id, text) => { const e = document.getElementById(id); if (!e) return; if (e.tagName === "INPUT") { if (e !== document.activeElement) e.value = text; } else e.textContent = text; };
   t.quote.lines.forEach((l, i) => set("cz-a-" + i, f(round(l.qty * l.price))));
   czGroups.forEach((g, gi) => set("cz-g-" + gi, czNum(t.quote.lines.filter(l => (l.costGroup || "Materiales") === g).reduce((s, l) => s + round(l.qty * l.price), 0))));
   set("cz-t-sum", f(v.sum)); set("cz-t-base", f(v.base)); set("cz-t-igv", f(v.igv)); set("cz-t-gross", f(v.gross));
   set("cz-t-over", czNum(v.overhead)); set("cz-t-price", czNum(v.base));
+}
+/* ---------- Ayudas para cotizar rápido ---------- */
+/* Total redondo (general): se escribe el total con IGV y se ajusta el precio de la última fila. */
+function czTotal(value) {
+  const t = czCurrent(); if (!czEditable(t)) return;
+  const n = czParse(value), q = t.quote, i = q.lines.length - 1;
+  if (!Number.isFinite(n) || n <= 0 || i < 0) return;
+  const others = q.lines.slice(0, i).reduce((s, l) => s + round(l.qty * l.price), 0);
+  const amount = round(round(n / 1.18) + Number(q.discount || 0) - others);
+  if (amount <= 0) return;
+  const line = q.lines[i];
+  line.price = round(amount / (Number(line.qty) || 1)); delete line.auto;
+  q.grossTarget = round(n);
+  czShowPrice(i, line.price); save(); czRefresh();
+}
+function czShowPrice(i, price) { const e = document.getElementById("cz-p-" + i); if (e && e !== document.activeElement) e.value = czMoney(price); }
+const czKey = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const czLinePrices = () => (db.quoteLibrary?.linePrices || []).filter(x => x && x.desc);
+/* Otras cotizaciones del mismo tipo, de la más reciente a la más antigua. */
+function czPastQuotes(t) {
+  const type = czTypeOf(t), when = x => String(x.quote.date || x.received || "");
+  return db.tickets.filter(x => x !== t && x.quote?.lines?.length && czTypeOf(x) === type)
+    .sort((a, b) => when(b).localeCompare(when(a)) || Number(b.id) - Number(a.id));
+}
+/* Precio usual de una línea: lo último cobrado (primero al mismo cliente) y, si no hay, el del catálogo privado. */
+function czSuggestPrice(t, desc) {
+  const key = czKey(desc); if (key.length < 6) return null;
+  const past = czPastQuotes(t);
+  for (const sameClient of [true, false]) for (const x of past) {
+    if (sameClient !== (x.clientId === t.clientId)) continue;
+    const l = x.quote.lines.find(l => czKey(l.desc) === key && Number(l.price) > 0);
+    if (l) return Number(l.price);
+  }
+  const item = czLinePrices().find(x => czKey(x.desc) === key); if (!item) return null;
+  const brand = czKey(t.vehicle?.brand);
+  const model = brand && Object.entries(item.models || {}).find(([m]) => brand.includes(czKey(m)));
+  const price = Number(model ? model[1] : item[czTypeOf(t)] ?? item.price);
+  return price > 0 ? price : null;
+}
+/* Al cambiar la marca, los precios sugeridos se recalculan (p. ej. radiador importado por modelo). */
+function czResuggest(t) {
+  t.quote.lines.forEach((l, i) => { if (!l.auto) return; const p = czSuggestPrice(t, l.desc); if (p && p !== l.price) { l.price = p; czShowPrice(i, p); } });
+}
+function czLineOptions(t) {
+  const count = new Map();
+  for (const x of czPastQuotes(t)) for (const l of x.quote.lines) { const d = String(l.desc || "").trim(); if (d) count.set(d, (count.get(d) || 0) + 1); }
+  const seen = new Set(), options = [];
+  for (const d of [...czLinePrices().map(x => x.desc), ...[...count].sort((a, b) => b[1] - a[1]).slice(0, 40).map(([d]) => d)]) {
+    const k = czKey(d); if (!k || seen.has(k)) continue; seen.add(k); options.push(d);
+  }
+  return `<datalist id="cz-lines">${options.map(d => `<option value="${esc(d)}"></option>`).join("")}</datalist>`;
+}
+/* Historial por unidad: si el código o la placa ya se cotizó, se ofrece usar sus ítems. */
+function czUnitCodes(t) {
+  return [t.serial, ...(t.quote.lines || []).map(l => l.code)].map(czKey).filter(k => /\d/.test(k) && !/^[0 ]+$/.test(k));
+}
+function czUnitHistory(t) {
+  const codes = new Set(czUnitCodes(t)); if (!codes.size) return null;
+  return czPastQuotes(t).find(x => x.quote.lines.some(l => String(l.desc || "").trim()) && czUnitCodes(x).some(k => codes.has(k))) || null;
+}
+function czHistoryHtml(t) {
+  const x = czUnitHistory(t); if (!x) return "";
+  return `<span>Esta unidad ya se cotizó: <b>${esc(x.quote.number || "borrador")}</b> del ${czDate(x.quote.date)}${x.vehicle?.brand ? " · " + esc(x.vehicle.brand) : ""} · ${x.quote.lines.length} ítem${x.quote.lines.length === 1 ? "" : "s"}, ${czMoney(calc(x).base)} sin IGV.</span><button class="button outline sm" onclick="czUseHistory(${x.id})">Usar sus ítems</button>`;
+}
+function czHistoryBox(t) { const h = czHistoryHtml(t); return `<div id="cz-history" class="no-pdf cz-history" ${h ? "" : "hidden"}>${h}</div>`; }
+function czHistoryRefresh() {
+  const t = czCurrent(), e = document.getElementById("cz-history"); if (!t || !e) return;
+  const h = czHistoryHtml(t); e.innerHTML = h; e.hidden = !h;
+}
+function czUseHistory(id) {
+  const t = czCurrent(), x = ticket(id); if (!czEditable(t) || !x) return;
+  const filled = t.quote.lines.some(l => String(l.desc || "").trim() || Number(l.price) > 0);
+  if (filled && !confirm("¿Reemplazar los ítems de la tabla por los de la cotización " + (x.quote.number || "anterior") + "?")) return;
+  t.quote.lines = structuredClone(x.quote.lines).map(l => { delete l.auto; return l; });
+  t.quote.discount = Number(x.quote.discount) || 0;
+  if (x.quote.grossTarget) t.quote.grossTarget = x.quote.grossTarget; else delete t.quote.grossTarget;
+  if (!t.vehicle?.brand && x.vehicle?.brand) t.vehicle = structuredClone(x.vehicle);
+  const a = t.quote.annex ||= {}, b = x.quote.annex || {};
+  if (!String(t.equipment || "").trim() && x.equipment) { t.equipment = x.equipment; a.title = b.title || x.equipment; }
+  // Los pasos se reutilizan; las notas de hallazgo son de cada equipo y no se copian.
+  if (!String(a.body || "").trim() && b.body) a.body = b.body;
+  save(); czRender();
+  toast("Ítems de la " + (x.quote.number || "cotización anterior") + " cargados. Revisa precios y hallazgos.");
 }
 function czListInput(el, key) {
   const t = czCurrent(); if (!czEditable(t)) return;

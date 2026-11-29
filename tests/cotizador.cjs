@@ -12,6 +12,7 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
     profiles:{"20999999991":{segment:"supermix",issuer:"pn",format:"detailed",presentation:"base",overheadPercent:16,paymentDays:30,letter:true},
               "20999999992":{segment:"raciemsa",issuer:"pn",format:"standard",presentation:"base",paymentDays:30,contact:"Ing. Contacto Prueba",unitPrefix:"R-"}},
     costCatalog:[{group:"Materiales",desc:"Aditivo desengrasante",unit:"gl",price:60},{group:"Mano de obra",desc:"Técnico especializado primero",unit:"hora",price:18.75}],
+    linePrices:[{desc:"Mantenimiento, reparación de intercooler",price:250,raciemsa:290},{desc:"Radiador de H2O importado",price:2000,models:{"T800":2100}}],
     seller:{name:"Asesora Prueba",email:"prueba@ejemplo.test",phone:"900000000"},
     bankAccounts:[{holder:"TITULAR PRUEBA",bank:"BCP",currency:"Soles",account:"000-000",cci:"",preselect:true},{holder:"TITULAR PRUEBA 2",bank:"BBVA",currency:"Soles",account:"111-111",cci:""}]};
    render();
@@ -30,6 +31,8 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
  await sheet(0).locator(".sh-items input.ed-r").first().fill("255");
  await page.getByRole("button",{name:"＋ Agregar fila"}).click();
  await sheet(0).getByPlaceholder("Descripción del trabajo o producto").nth(1).fill("Mantenimiento, reparación de intercooler");
+ // Precio usual del catálogo, según el cliente.
+ assert.equal(await sheet(0).locator(".sh-items input.ed-r").nth(1).inputValue(),"S/ 290.00");
  await sheet(0).locator(".sh-items input.ed-r").nth(1).fill("298");
  await sheet(0).locator(".sh-totals input").fill("10");
  assert.equal(await page.locator("#cz-t-base").innerText(),"S/ 543.00");
@@ -62,9 +65,15 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
  await page.locator("#cz-ruc").fill("20888888881");
  await page.locator("#cz-name").fill("Transportes Prueba Nueva");
  await sheet(0).getByPlaceholder("Descripción del trabajo o producto").first().fill("Radiador de H2O importado");
+ assert.equal(await sheet(0).locator(".sh-items input.ed-r").first().inputValue(),"S/ 2,000.00");
  await sheet(0).locator(".sh-items input.ed-r").first().fill("1700");
  await sheet(0).getByPlaceholder("MARCA Y MODELO (ej.: VOLVO FH)").fill("Kenworth T800");
- assert.equal(await page.locator("#cz-t-gross").innerText(),"S/ 2,006.00");
+ assert.equal(await page.locator("#cz-t-gross").inputValue(),"S/ 2,006.00");
+ // Total redondo con IGV: se escribe 2000 y se calcula el precio sin IGV.
+ await page.locator("#cz-t-gross").click();await page.locator("#cz-t-gross").fill("2000");await page.locator("#cz-t-gross").blur();
+ assert.equal(await sheet(0).locator(".sh-items input.ed-r").first().inputValue(),"S/ 1,694.92");
+ assert.equal(await page.locator("#cz-t-igv").innerText(),"S/ 305.08");
+ assert.equal(await page.locator("#cz-t-gross").inputValue(),"S/ 2,000.00");
  // Foto pegada: va dentro del cuadro de precios, con la marca debajo (como en sus cotizaciones).
  await page.evaluate(()=>{const c=document.createElement("canvas");c.width=480;c.height=340;const g=c.getContext("2d");const gr=g.createLinearGradient(0,0,480,340);gr.addColorStop(0,"#9aa4ad");gr.addColorStop(1,"#4b555e");g.fillStyle=gr;g.fillRect(0,0,480,340);g.strokeStyle="#ddd";for(let x=20;x<460;x+=12){g.beginPath();g.moveTo(x,30);g.lineTo(x,310);g.stroke();}g.fillStyle="#fff";g.font="bold 28px Arial";g.fillText("FOTO DE PRUEBA",110,180);addQuotePhoto(czCurrent(),c.toDataURL("image/jpeg",.85));czRender();});
  assert.equal(await sheet(0).locator(".sh-items .sh-cellphotos img").count(),1);
@@ -72,6 +81,19 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
  await sheet(1).locator(".cz-tplbar select").selectOption("lx-venta-radiador");
  assert.match(await download("cz-general.pdf"),/^COTIZACION Nº950-.* - TRANSPORTES PRUEBA NUEVA\.pdf$/);
  assert.equal(await page.evaluate(()=>db.clients.some(c=>c.id==="20888888881")),true);
+
+ // Historial por unidad: R-777 ya se cotizó; se usan sus ítems y el precio sale del historial.
+ await page.getByRole("button",{name:"← Volver"}).click();
+ await page.getByRole("button",{name:/Cotización Raciemsa/}).click();
+ assert.equal(await page.locator("#cz-history").isVisible(),false);
+ await sheet(1).getByPlaceholder("R-___").fill("R-777");
+ assert.match(await page.locator("#cz-history").innerText(),new RegExp("5001-"+yy));
+ await page.getByRole("button",{name:"Usar sus ítems"}).click();
+ assert.equal(await sheet(0).locator(".sh-items tbody tr:not(.sh-fill)").count(),2);
+ assert.equal(await page.locator("#cz-t-base").innerText(),"S/ 543.00");
+ await page.getByRole("button",{name:"＋ Agregar fila"}).click();
+ await sheet(0).getByPlaceholder("Descripción del trabajo o producto").nth(2).fill("Mantenimiento, sondeo de radiador de H2O");
+ assert.equal(await sheet(0).locator(".sh-items input.ed-r").nth(2).inputValue(),"S/ 255.00");
 
  // Lista y copia.
  await page.getByRole("button",{name:"← Volver"}).click();

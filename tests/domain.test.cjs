@@ -112,3 +112,12 @@ test("detailed costs add overhead before discount and IGV; base display keeps de
   assert.equal(D.quoteError({...q,overheadPercent:-1}),"Los gastos generales y utilidad deben estar entre 0 y 100 %.");
   assert.equal(D.quoteTotals({...q,format:"standard"}).gross,283.2);
 });
+test("total redondo con IGV: 2000 da base 1694.92 e IGV 305.08", () => {
+  const q = { pricingMode: "items", lines: [{ desc: "Radiador", qty: 1, price: 1694.92 }], discount: 0, gross: null, grossTarget: 2000 };
+  const v = D.quoteTotals(q);
+  assert.equal(v.base, 1694.92);
+  assert.equal(v.gross, 2000);
+  assert.equal(v.igv, 305.08);
+  // Si cambian el precio, el total escrito ya no aplica.
+  assert.equal(D.quoteTotals({ ...q, lines: [{ desc: "Radiador", qty: 1, price: 1500 }] }).gross, 1770);
+});
