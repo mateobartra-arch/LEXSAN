@@ -265,3 +265,14 @@
 .cz-paper { padding-top: 14px; }
 .cz-paper .sheet { border-radius: 2px; box-shadow: 0 1px 3px rgba(16, 24, 40, .1), 0 8px 24px rgba(16, 24, 40, .08); }
 @media (max-width: 760px) { .cz-only .topbar { padding: 0 14px; } .cz-bar { margin: 0 0 8px; } }
+
+/* Foto dentro del cuadro de precios, con la marca y modelo debajo. */
+.sheet .sh-veh.has-photo { vertical-align: top !important; padding-top: 12px; }
+.sheet .sh-cellbox { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.sheet .sh-cellphotos { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.sheet .sh-cellphotos figure { margin: 0; position: relative; }
+.sheet .sh-cellphotos img { display: block; max-width: 300px; max-height: 210px; object-fit: contain; }
+.sheet .sh-cellphotos.n2 img { max-width: 200px; max-height: 170px; }
+.sheet .sh-cellphotos.n3 img { max-width: 140px; max-height: 130px; }
+.sheet .sh-cellphotos .cz-x { position: absolute; top: 2px; right: 2px; background: #fff; border-radius: 50%; }
+.sheet .cz-dropzone-sm { padding: 8px 10px; margin: 4px 0; font-size: 12px; width: 92%; box-sizing: border-box; }

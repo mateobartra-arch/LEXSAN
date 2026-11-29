@@ -165,6 +165,14 @@ function czBankTable(t, mode) {
   const library = libraryBankAccounts(), chosen = new Set(accounts.map(bankKey));
   return table + `<div class="no-pdf cz-pick"><b>Cuentas en esta cotización:</b>${library.map((a, i) => `<label><input type="checkbox" ${chosen.has(bankKey(a)) ? "checked" : ""} onchange="toggleQuoteBank(${i},this.checked)"> ${esc(a.bank)} · ${esc(a.holder)} · ${esc(a.account)}</label>`).join("") || " no hay cuentas en el catálogo."}</div>`;
 }
+/* Fotos dentro del cuadro de precios (general y Raciemsa), como en sus cotizaciones:
+   debajo de las filas, en la columna DESCRIPCIÓN, con la marca y modelo debajo. */
+function czCellPhotos(t, mode) {
+  const photos = quotePhotos.get(t) || [];
+  const grid = photos.length ? `<div class="sh-cellphotos n${Math.min(photos.length, 3)}">${photos.map((src, i) => `<figure><img src="${src}" alt="Foto ${i + 1}">${mode === "pdf" ? "" : `<button class="no-pdf cz-x" title="Quitar foto" onclick="removeQuotePhoto(${i})">×</button>`}</figure>`).join("")}</div>` : "";
+  if (mode === "pdf") return grid;
+  return grid + `<label class="no-pdf cz-dropzone cz-dropzone-sm">📷 Foto: cópiala y pégala con <b>Ctrl+V</b>, o haz clic aquí. Sale en este lugar.<input type="file" accept="image/*" onchange="attachImage(this,'quotation')" hidden></label>`;
+}
 function czPhotos(t, mode) {
   const photos = quotePhotos.get(t) || [];
   const grid = photos.length ? `<div class="sh-photos">${photos.map((src, i) => `<figure><img src="${src}" alt="Foto ${i + 1}">${mode === "pdf" ? "" : `<button class="no-pdf cz-x" title="Quitar foto" onclick="removeQuotePhoto(${i})">×</button>`}</figure>`).join("")}</div>` : "";
@@ -224,7 +232,9 @@ function czSheetStandard(t, mode, type) {
       <td class="r">${editable ? `<input class="ed ed-r" value="${esc(czMoney(l.price))}" onfocus="this.value=czLineRaw(${i})" onblur="this.value=czMoney(czLineRaw(${i}))" oninput="czLine(${i},'price',this.value)">` : czMoney(l.price)}</td>
       <td class="r" id="cz-a-${i}">${czMoney(round(l.qty * l.price))}</td>
       ${editable ? `<td class="no-pdf sh-x"><button class="cz-x" title="Quitar fila" onclick="czRemoveLine(${i})">×</button></td>` : ""}</tr>`).join("");
-  const filler = `<tr class="sh-fill"><td></td><td></td><td class="sh-veh">${type === "general" ? czField(mode, t.vehicle?.brand, "czBrand(this.value)", { cls: "ed-big", ph: "MARCA Y MODELO (ej.: VOLVO FH)" }) : ""}</td><td></td><td></td>${editable ? '<td class="no-pdf sh-x"></td>' : ""}</tr>`;
+  const hasPhotos = (quotePhotos.get(t) || []).length > 0;
+  const brandBig = czField(mode, t.vehicle?.brand, "czBrand(this.value)", { cls: "ed-big", ph: type === "general" ? "MARCA Y MODELO (ej.: VOLVO FH)" : "MARCA Y MODELO" });
+  const filler = `<tr class="sh-fill"><td></td><td></td><td class="sh-veh ${hasPhotos ? "has-photo" : ""}"><div class="sh-cellbox">${czCellPhotos(t, mode)}${brandBig}</div></td><td></td><td></td>${editable ? '<td class="no-pdf sh-x"></td>' : ""}</tr>`;
   const discount = editable ? `<input class="ed ed-r" value="${esc(czMoney(q.discount))}" onfocus="this.value=czRaw(czCurrent().quote.discount)" onblur="this.value=czMoney(czRaw(czCurrent().quote.discount))" oninput="czDiscount(this.value)">` : czMoney(q.discount);
   const totals = type === "general"
     ? `<tr><td>SUB TOTAL</td><td id="cz-t-sum">${czMoney(v.sum)}</td></tr>
@@ -255,7 +265,6 @@ function czSheetStandard(t, mode, type) {
     ${czTemplateBar(t, mode)}
     ${hasDesc ? `<h3 class="sh-h3">DESCRIPCIÓN DEL SERVICIO:</h3><p class="sh-item">${itemTitle}<br><span class="sh-motor">${motor}</span></p>${czList(mode, annex.body, "czListInput(this,'body')", false, "Escribe un paso del servicio (uno por línea)")}` : ""}
     <div class="sh-notes-wrap">${czNotes(mode, annex.notes)}</div>
-    ${czPhotos(t, mode)}
     ${czBankTable(t, mode)}
     <p class="sh-nocambios">NO SE ACEPTAN CAMBIOS NI DEVOLUCIONES.</p>
     ${czFooter(kind)}</div>`;

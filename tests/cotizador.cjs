@@ -65,6 +65,10 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
  await sheet(0).locator(".sh-items input.ed-r").first().fill("1700");
  await sheet(0).getByPlaceholder("MARCA Y MODELO (ej.: VOLVO FH)").fill("Kenworth T800");
  assert.equal(await page.locator("#cz-t-gross").innerText(),"S/ 2,006.00");
+ // Foto pegada: va dentro del cuadro de precios, con la marca debajo (como en sus cotizaciones).
+ await page.evaluate(()=>{const c=document.createElement("canvas");c.width=480;c.height=340;const g=c.getContext("2d");const gr=g.createLinearGradient(0,0,480,340);gr.addColorStop(0,"#9aa4ad");gr.addColorStop(1,"#4b555e");g.fillStyle=gr;g.fillRect(0,0,480,340);g.strokeStyle="#ddd";for(let x=20;x<460;x+=12){g.beginPath();g.moveTo(x,30);g.lineTo(x,310);g.stroke();}g.fillStyle="#fff";g.font="bold 28px Arial";g.fillText("FOTO DE PRUEBA",110,180);addQuotePhoto(czCurrent(),c.toDataURL("image/jpeg",.85));czRender();});
+ assert.equal(await sheet(0).locator(".sh-items .sh-cellphotos img").count(),1);
+ assert.equal(await sheet(1).locator("img:not(.lh-logo img)").count(),0);
  await sheet(1).locator(".cz-tplbar select").selectOption("lx-venta-radiador");
  assert.match(await download("cz-general.pdf"),/^COTIZACION Nº950-.* - TRANSPORTES PRUEBA NUEVA\.pdf$/);
  assert.equal(await page.evaluate(()=>db.clients.some(c=>c.id==="20888888881")),true);
