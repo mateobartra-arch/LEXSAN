@@ -10,6 +10,11 @@ const czTypes = {
   supermix: { title: "Cotización Supermix", hint: "Desglose de costos · 16 % · sin IGV" },
   raciemsa: { title: "Cotización Raciemsa", hint: "Solo base imponible · crédito 30 días" },
 };
+const czIcons = {
+  general: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg>',
+  supermix: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17h2l1-6h9l2 6h4"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/><path d="M9 11l2-5h4l2 5"/></svg>',
+  raciemsa: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="7" width="13" height="9" rx="1"/><path d="M15 10h4l3 3v3h-7"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg>',
+};
 const czGroups = ["Materiales", "Equipos utilizados", "Mano de obra", "Suministros"];
 const czIcon = "assets/img/lexsan-r.png";
 const czFooterText = "Si usted tiene alguna consulta sobre la cotización, agradeceremos ponerse en contacto con nosotros Estamos a su disposición y a la espera de su orden.";
@@ -38,16 +43,16 @@ function czHome() {
     .slice(0, 60);
   const buttons = Object.entries(czTypes).map(([type, x]) => {
     const missing = type !== "general" && !czSegmentClient(type);
-    return `<button class="cz-type" ${missing ? "disabled title=\"El cliente no está registrado en el catálogo\"" : ""} onclick="czNew('${type}')"><b>${esc(x.title)}</b><span>${esc(missing ? "No disponible" : x.hint)}</span></button>`;
+    return `<button class="cz-type cz-type-${type}" ${missing ? "disabled title=\"El cliente no está registrado en el catálogo\"" : ""} onclick="czNew('${type}')"><i>${czIcons[type]}</i><b>${esc(x.title)}</b><span>${esc(missing ? "No disponible" : x.hint)}</span><em>${missing ? "" : "Crear →"}</em></button>`;
   }).join("");
   return `<section class="cz">
-    <h1>Cotizaciones</h1>
-    <p class="cz-sub">Elige el tipo de cotización. Se abre la hoja: escribe directamente sobre ella y descarga el PDF.</p>
+    <h1>Nueva cotización</h1>
+    <p class="cz-sub">Elige el tipo. Se abre la hoja tal como sale en el PDF: escribe sobre ella y descárgala.</p>
     <div class="cz-types">${buttons}</div>
-    <div class="cz-listhead"><h2>Últimas cotizaciones</h2><input id="cz-search" placeholder="Buscar por número, cliente, equipo o placa" value="${esc(cz.search)}" oninput="cz.search=this.value;czRenderKeep('cz-search')"></div>
+    <div class="cz-listhead"><h2>Cotizaciones recientes</h2><input id="cz-search" placeholder="Buscar por número, cliente, equipo o placa" value="${esc(cz.search)}" oninput="cz.search=this.value;czRenderKeep('cz-search')"></div>
     <div class="cz-list">${rows.length ? `<table><thead><tr><th>N.º</th><th>Fecha</th><th>Cliente</th><th>Servicio / equipo</th><th class="num">Total</th><th></th></tr></thead><tbody>${rows.map(t => {
       const v = calc(t), base = t.quote.presentation === "base";
-      return `<tr><td><b>${esc(t.quote.number || "Borrador")}</b></td><td>${esc(czDate(t.quote.date || t.received))}</td><td>${esc(client(t.clientId).name)}</td><td>${esc(t.equipment || "")}${t.serial ? " · " + esc(t.serial) : ""}</td><td class="num">${czMoney(base ? v.base : v.gross)}<small>${base ? "sin IGV" : "con IGV"}</small></td><td class="cz-actions"><button class="button outline sm" onclick="czOpen(${t.id})">Abrir</button><button class="button ghost sm" onclick="czCopy(${t.id})">Copiar</button></td></tr>`;
+      return `<tr><td>${t.quote.number ? `<b class="cz-no">${esc(t.quote.number)}</b>` : '<span class="cz-draft">Borrador</span>'}</td><td>${esc(czDate(t.quote.date || t.received))}</td><td><b class="cz-client">${esc(client(t.clientId).name)}</b><small>${esc(czTypes[czTypeOf(t)]?.title.replace("Cotización ", "") || "")}</small></td><td class="cz-muted">${esc(t.equipment || "")}${t.serial ? " · " + esc(t.serial) : ""}</td><td class="num">${czMoney(base ? v.base : v.gross)}<small>${base ? "sin IGV" : "con IGV"}</small></td><td class="cz-actions"><button class="button outline sm" onclick="czOpen(${t.id})">Abrir</button><button class="button ghost sm" onclick="czCopy(${t.id})">Copiar</button></td></tr>`;
     }).join("")}</tbody></table>` : '<p class="cz-empty">Aún no hay cotizaciones.</p>'}</div>
   </section>`;
 }
@@ -320,7 +325,7 @@ function czSheets(t, mode) {
 function czEditor(t) {
   const locked = t.status !== "evaluacion";
   return `<section class="cz-edit quote-workspace">
-    <div class="cz-bar"><button class="button ghost" onclick="czBack()">← Volver</button><b>${esc(czTypes[czTypeOf(t)].title)}</b>
+    <div class="cz-bar"><button class="button ghost cz-back" onclick="czBack()">← Volver</button><div class="cz-bar-title"><b>${esc(czTypes[czTypeOf(t)].title)}</b>${t.quote.number ? `<span class="cz-no">N.º ${esc(t.quote.number)}</span>` : '<span class="cz-draft">Borrador</span>'}</div>
       <span class="cz-hint">${locked ? "Cotización aprobada: solo lectura. Usa «Copiar» en la lista para hacer otra." : "Escribe en los recuadros amarillos. El amarillo no sale en el PDF."}</span>
       <span id="cz-error" role="alert"></span>${locked ? "" : `<button class="button cz-pdf" onclick="czPdf()">↓ Descargar PDF</button>`}</div>
     <div class="cz-paper ${locked ? "is-locked" : ""}">${czSheets(t, locked ? "pdf" : "edit")}</div>
@@ -493,8 +498,6 @@ async function czPdf() {
 function czRender() {
   document.body.classList.add("cz-only");
   const page = document.getElementById("page"); if (!page) return;
-  const title = document.getElementById("page-top"); if (title) title.textContent = "Cotizaciones";
-  const path = document.querySelector(".topbar .path"); if (path) path.textContent = "LEXSAN";
   const t = czCurrent();
   if (cz.view === "edit" && !t) cz.view = "home";
   page.innerHTML = cz.view === "edit" ? czEditor(t) : czHome();
@@ -506,6 +509,8 @@ function czRenderKeep(id) {
   const next = document.getElementById(id); next?.focus(); if (pos != null) next?.setSelectionRange(pos, pos);
 }
 function czTopbar() {
+  const head = document.querySelector(".topbar > div:first-child");
+  if (head && !head.querySelector(".cz-brand")) head.innerHTML = `<div class="cz-brand"><img src="${czIcon}" alt=""><span><b>LEXSAN</b> Cotizaciones</span></div>`;
   const actions = document.querySelector(".top-actions"); if (!actions || actions.querySelector(".cz-logout")) return;
   if (LexStore.mode === "firebase") actions.insertAdjacentHTML("beforeend", '<button class="button ghost sm cz-logout" onclick="logout()">Cerrar sesión</button>');
 }
