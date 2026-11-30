@@ -4,15 +4,20 @@
    El PDF se genera desde la misma plantilla en modo de solo lectura.
    Ningún cliente, precio, dirección ni cuenta está escrito en este archivo: salen
    del catálogo privado (quoteLibrary) y de los datos de cada cotización. */
-const cz = { view: "home", id: null, search: "" };
+const cz = { view: "home", id: null, search: "", filter: "all", fresh: null };
 const czTypes = {
-  general: { title: "Cotización general", hint: "Cualquier cliente · total con IGV" },
-  supermix: { title: "Cotización Supermix", hint: "Desglose de costos · 16 % · sin IGV" },
-  raciemsa: { title: "Cotización Raciemsa", hint: "Solo base imponible · crédito 30 días" },
+  general: { title: "Cotización general", short: "General", hint: "Servicios · total con IGV" },
+  venta: { title: "Cotización de venta", short: "Venta", hint: "Una sola hoja · total con IGV" },
+  supermix: { title: "Cotización Supermix", short: "Supermix", hint: "Desglose de costos · 16 % · sin IGV" },
+  raciemsa: { title: "Cotización Raciemsa", short: "Raciemsa", hint: "Solo base imponible · crédito 30 días" },
 };
+// General y venta son la misma familia (S.A.C., con IGV): comparten historial y precios.
+const czFamily = type => (type === "venta" ? "general" : type);
+const czWithIgv = type => type === "general" || type === "venta";
 const czIcons = {
   general: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg>',
   supermix: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17h2l1-6h9l2 6h4"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/><path d="M9 11l2-5h4l2 5"/></svg>',
+  venta: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16l-1.5 12h-13z"/><path d="M9 7a3 3 0 0 1 6 0"/><path d="M9 12h6"/></svg>',
   raciemsa: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="7" width="13" height="9" rx="1"/><path d="M15 10h4l3 3v3h-7"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg>',
 };
 const czGroups = ["Materiales", "Equipos utilizados", "Mano de obra", "Suministros"];
@@ -20,7 +25,7 @@ const czIcon = "assets/img/lexsan-r.png";
 const czFooterText = "Si usted tiene alguna consulta sobre la cotización, agradeceremos ponerse en contacto con nosotros Estamos a su disposición y a la espera de su orden.";
 
 function czSegmentClient(type) {
-  if (type === "general") return null;
+  if (czWithIgv(type)) return null;
   const entry = Object.entries(db.quoteLibrary?.profiles || {}).find(([, p]) =>
     p.segment === type || new RegExp(type, "i").test(String(p.button || "")));
   return entry && db.clients.some(c => c.id === entry[0]) ? entry[0] : null;
@@ -36,24 +41,29 @@ const czDate = isoDate => { const [y, m, d] = String(isoDate || iso()).split("-"
 
 /* ---------- Inicio ---------- */
 function czHome() {
-  const q = cz.search.trim().toLowerCase();
-  const rows = db.tickets.filter(t => t.kind === "cotizacion" || t.quote?.number)
+  const q = cz.search.trim().toLowerCase(), f = cz.filter || "all";
+  const all = db.tickets.filter(t => (t.kind === "cotizacion" || t.quote?.number) && t !== cz.fresh);
+  const rows = all.filter(t => f === "all" || czTypeOf(t) === f)
     .filter(t => !q || [t.quote?.number, client(t.clientId).name, t.equipment, t.serial].join(" ").toLowerCase().includes(q))
     .sort((a, b) => String(b.createdAt || b.received).localeCompare(String(a.createdAt || a.received)) || b.id - a.id)
-    .slice(0, 60);
+    .slice(0, 100);
+  // Pestañas a modo de carpetas: cada tipo con sus cotizaciones.
+  const tabs = [["all", "Todas", all.length], ...Object.entries(czTypes).map(([k, x]) => [k, x.short, all.filter(t => czTypeOf(t) === k).length])]
+    .map(([k, label, n]) => `<button role="tab" aria-selected="${f === k}" class="${f === k ? "on" : ""}" onclick="cz.filter='${k}';czRender()">${label} <small>${n}</small></button>`).join("");
   const buttons = Object.entries(czTypes).map(([type, x]) => {
-    const missing = type !== "general" && !czSegmentClient(type);
+    const missing = !czWithIgv(type) && !czSegmentClient(type);
     return `<button class="cz-type cz-type-${type}" ${missing ? "disabled title=\"El cliente no está registrado en el catálogo\"" : ""} onclick="czNew('${type}')"><i>${czIcons[type]}</i><b>${esc(x.title)}</b><span>${esc(missing ? "No disponible" : x.hint)}</span><em>${missing ? "" : "Crear →"}</em></button>`;
   }).join("");
   return `<section class="cz">
     <h1>Nueva cotización</h1>
     <p class="cz-sub">Elige el tipo. Se abre la hoja tal como sale en el PDF: escribe sobre ella y descárgala.</p>
     <div class="cz-types">${buttons}</div>
-    <div class="cz-listhead"><h2>Cotizaciones recientes</h2><input id="cz-search" placeholder="Buscar por número, cliente, equipo o placa" value="${esc(cz.search)}" oninput="cz.search=this.value;czRenderKeep('cz-search')"></div>
+    <div class="cz-tabs" role="tablist">${tabs}</div>
+    <div class="cz-listhead"><h2>${f === "all" ? "Cotizaciones recientes" : "Cotizaciones " + esc(czTypes[f]?.short || "")}</h2><input id="cz-search" placeholder="Buscar por número, cliente, equipo o placa" value="${esc(cz.search)}" oninput="cz.search=this.value;czRenderKeep('cz-search')"></div>
     <div class="cz-list">${rows.length ? `<table><thead><tr><th>N.º</th><th>Fecha</th><th>Cliente</th><th>Servicio / equipo</th><th class="num">Total</th><th></th></tr></thead><tbody>${rows.map(t => {
       const v = calc(t), base = t.quote.presentation === "base";
-      return `<tr><td>${t.quote.number ? `<b class="cz-no">${esc(t.quote.number)}</b>` : '<span class="cz-draft">Borrador</span>'}</td><td>${esc(czDate(t.quote.date || t.received))}</td><td><b class="cz-client">${esc(client(t.clientId).name)}</b><small>${esc(czTypes[czTypeOf(t)]?.title.replace("Cotización ", "") || "")}</small></td><td class="cz-muted">${esc(t.equipment || "")}${t.serial ? " · " + esc(t.serial) : ""}</td><td class="num">${czMoney(base ? v.base : v.gross)}<small>${base ? "sin IGV" : "con IGV"}</small></td><td class="cz-actions"><button class="button outline sm" onclick="czOpen(${t.id})">Abrir</button><button class="button ghost sm" onclick="czCopy(${t.id})">Copiar</button></td></tr>`;
-    }).join("")}</tbody></table>` : '<p class="cz-empty">Aún no hay cotizaciones.</p>'}</div>
+      return `<tr><td>${t.quote.number ? `<b class="cz-no">${esc(t.quote.number)}</b>` : `<span class="cz-draft">Borrador</span><small class="cz-next">próx. ${esc(czNextLabel(t))}</small>`}</td><td>${esc(czDate(t.quote.date || t.received))}</td><td><b class="cz-client">${esc(client(t.clientId).name)}</b><small>${esc(czTypes[czTypeOf(t)]?.short || "")}</small></td><td class="cz-muted">${esc(t.equipment || "")}${t.serial ? " · " + esc(t.serial) : ""}</td><td class="num">${czMoney(base ? v.base : v.gross)}<small>${base ? "sin IGV" : "con IGV"}</small></td><td class="cz-actions"><button class="button outline sm" onclick="czOpen(${t.id})">Abrir</button><button class="button ghost sm" onclick="czCopy(${t.id})">Copiar</button>${!t.quote.number && t.status === "evaluacion" ? `<button class="button ghost sm cz-del" title="Eliminar este borrador" onclick="czDelete(${t.id})">Eliminar</button>` : ""}</td></tr>`;
+    }).join("")}</tbody></table>` : `<p class="cz-empty">${f === "all" ? "Aún no hay cotizaciones." : "Aún no hay cotizaciones de este tipo."}</p>`}</div>
   </section>`;
 }
 
@@ -61,7 +71,7 @@ function czHome() {
 function czDefaults(type) {
   return type === "supermix"
     ? { payment: "Crédito 30 días.", taxes: "Agregar 18% IGV.", deadline: "01 días", place: "Taller Lexsan Radiadores", validity: "07 Dias", warranty: "" }
-    : { payment: "Contado", taxes: type === "general" ? "Incluye 18 % igv" : "No Incluye 18 % igv", deadline: "01 Dias habiles", place: "Taller Lexsan Radiadores", validity: "07 Dias", warranty: "" };
+    : { payment: "Contado", taxes: czWithIgv(type) ? "Incluye 18 % igv" : "No Incluye 18 % igv", deadline: "01 Dias habiles", place: "Taller Lexsan Radiadores", validity: "07 Dias", warranty: "" };
 }
 function czBlank(type) {
   return {
@@ -82,7 +92,7 @@ function czUseClient(t, id) {
   t.clientId = id;
   applyClientProfile(t, profile);
   if (type !== "supermix") { t.quote.format = "standard"; delete t.quote.letter; }
-  if (type === "general") t.quote.presentation = "total";
+  if (czWithIgv(type)) t.quote.presentation = "total";
   if (type === "supermix" && t.quote.overheadPercent === undefined) t.quote.overheadPercent = 16;
   if (profile.paymentDays) t.quote.conditions.payment = type === "supermix" ? "Crédito " + profile.paymentDays + " días." : "Credito " + profile.paymentDays + " Dias";
   const c = db.clients.find(x => x.id === id);
@@ -91,18 +101,51 @@ function czUseClient(t, id) {
 }
 function czNew(type) {
   const t = czBlank(type);
-  if (type !== "general") {
+  if (!czWithIgv(type)) {
     const id = czSegmentClient(type);
     if (!id) return toast("Ese cliente no está registrado.");
     czUseClient(t, id);
     if (type === "supermix") { const set = czCostSets().find(x => x.default) || czCostSets()[0]; if (set) t.quote.lines = czSetLines(set); }
   } else {
     t.quote.bankAccounts = defaultBankAccounts(quoteIssuer(t).id);
+    t.quote.presentation = "total";
   }
+  if (type === "venta") {
+    const sale = LexQuoteTemplates.sale, line = t.quote.lines[0];
+    t.quote.sale = { note: sale.note, warranty: sale.warranty, coolant: sale.coolant };
+    line.desc = sale.lines[0];
+    const price = czSuggestPrice(t, line.desc); if (price) { line.price = price; line.auto = true; }
+  }
+  czStart(t, "Cotización creada (" + czTypes[type].title + ")");
+}
+/* Una cotización nueva no se guarda hasta que se escribe algo en ella:
+   así no quedan borradores vacíos si se abre y se vuelve atrás. */
+function czStart(t, message) {
+  czLeave();
   db.tickets.push(t);
-  event(t, "Cotización creada (" + czTypes[type].title + ")");
-  save();
+  event(t, message);
+  cz.fresh = t;
   czOpen(t.id);
+}
+function czLeave() {
+  const t = cz.fresh; cz.fresh = null;
+  if (t) { const i = db.tickets.indexOf(t); if (i >= 0) db.tickets.splice(i, 1); }
+}
+function czNextLabel(t) {
+  const n = Number(t.quote.nextNumber || 0) || quoteSeriesMinimum(t, false);
+  return n + "-" + String(t.quote.date || iso()).slice(2, 4);
+}
+/* Solo se eliminan borradores sin número: la numeración nunca pierde un número emitido. */
+async function czDelete(id) {
+  const t = ticket(id); if (!t || t.quote.number || t.status !== "evaluacion") return;
+  const name = client(t.clientId).name;
+  if (!confirm("¿Eliminar este borrador" + (t.clientId ? " de " + name : "") + "? No se puede deshacer.")) return;
+  try {
+    if (LexStore.mode !== "local") { await LexStore.flush?.(); await LexStore.adapter.removeTicket(t.id); }
+  } catch (e) { return toast("No se pudo eliminar: " + (e.message || e)); }
+  const i = db.tickets.indexOf(t); if (i >= 0) db.tickets.splice(i, 1);
+  if (LexStore.mode === "local") save();
+  czRender(); toast("Borrador eliminado.");
 }
 function czCopy(id) {
   const source = ticket(id); if (!source) return;
@@ -112,10 +155,7 @@ function czCopy(id) {
   Object.assign(t.quote, { ...structuredClone(source.quote), number: "", version: 1, czType: type, date: iso() });
   for (const key of ["issuerName", "issuerRuc", "numberClientId", "nextNumber", "templateIds"]) delete t.quote[key];
   t.copiedFrom = source.id;
-  db.tickets.push(t);
-  event(t, "Copia de la cotización " + (source.quote.number || cid(source.id)));
-  save();
-  czOpen(t.id);
+  czStart(t, "Copia de la cotización " + (source.quote.number || cid(source.id)));
   toast("Copia lista. Cambia lo necesario; tendrá un número nuevo.");
 }
 /* Juegos de conceptos típicos de Supermix (catálogo privado). */
@@ -126,8 +166,8 @@ function czLoadSet(id) {
   if (t.quote.lines.length && !confirm("¿Reemplazar los ítems de la tabla por los típicos de «" + set.label + "»?")) return czRender();
   t.quote.lines = czSetLines(set); save(); czRender();
 }
-function czOpen(id) { cz.view = "edit"; cz.id = id; modal = id; tab = "evaluacion"; czRender(); window.scrollTo(0, 0); }
-function czBack() { cz.view = "home"; cz.id = null; modal = null; czRender(); window.scrollTo(0, 0); }
+function czOpen(id) { if (cz.fresh && cz.fresh.id !== id) czLeave(); cz.view = "edit"; cz.id = id; modal = id; tab = "evaluacion"; czRender(); window.scrollTo(0, 0); }
+function czBack() { czLeave(); cz.view = "home"; cz.id = null; modal = null; czRender(); window.scrollTo(0, 0); }
 
 /* ---------- Hoja: piezas comunes ---------- */
 /* En modo «edit» los campos son cuadros editables; en modo «pdf» son texto. */
@@ -192,8 +232,9 @@ function czNotes(mode, text) {
 }
 function czTemplateBar(t, mode) {
   if (mode === "pdf") return "";
-  const { own, builtin } = quoteTemplateChoices();
-  return `<div class="no-pdf cz-tplbar"><label>Llenar la descripción con un servicio: <select onchange="czTemplate(this.value);this.value=''"><option value="">Elegir servicio…</option>${[...own, ...builtin].map(x => `<option value="${esc(x.id)}">${esc(x.label)}</option>`).join("")}</select></label><span>Puedes escribir y borrar líneas directamente en la lista.</span></div>`;
+  const { own, builtin } = quoteTemplateChoices(), sm = czTypeOf(t) === "supermix";
+  const list = [...own, ...builtin.filter(x => !!x.supermix === sm || (sm && x.match?.length))];
+  return `<div class="no-pdf cz-tplbar"><label>Servicio: <select onchange="czTemplate(this.value);this.value=''"><option value="">${t.quote.annex?.tpl ? "Cambiar servicio…" : "Elegir servicio…"}</option>${list.map(x => `<option value="${esc(x.id)}">${esc(x.label)}</option>`).join("")}</select></label><span>Se llena solo al elegir la descripción en la tabla. Puedes escribir y borrar líneas en la lista.</span></div>`;
 }
 function czNumberField(t, mode) {
   const yy = (t.quote.date || iso()).slice(2, 4);
@@ -203,13 +244,13 @@ function czNumberField(t, mode) {
 }
 function czClientBlock(t, mode, type) {
   const c = db.clients.find(x => x.id === t.clientId), q = t.quote, nc = q.newClient || {};
-  const ruc = type === "general" && mode !== "pdf"
+  const ruc = czWithIgv(type) && mode !== "pdf"
     ? `<input class="ed" id="cz-ruc" list="cz-clients" inputmode="numeric" maxlength="11" size="12" placeholder="RUC o DNI" value="${esc(c?.id || nc.id || "")}" oninput="czClientId(this.value)">`
     : `<span>${esc(c?.id || nc.id || "")}</span>`;
-  const name = type === "general" && mode !== "pdf"
+  const name = czWithIgv(type) && mode !== "pdf"
     ? `<input class="ed ed-wide" id="cz-name" list="cz-names" placeholder="Empresa o cliente" value="${esc(c?.name || nc.name || "")}" oninput="czClientName(this.value)">`
     : `<span>${esc(c?.name || nc.name || "")}</span>`;
-  return { ruc, name, lists: type === "general" && mode !== "pdf" ? `<datalist id="cz-clients">${db.clients.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("")}</datalist><datalist id="cz-names">${db.clients.map(x => `<option value="${esc(x.name)}"></option>`).join("")}</datalist>` : "" };
+  return { ruc, name, lists: czWithIgv(type) && mode !== "pdf" ? `<datalist id="cz-clients">${db.clients.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("")}</datalist><datalist id="cz-names">${db.clients.map(x => `<option value="${esc(x.name)}"></option>`).join("")}</datalist>` : "" };
 }
 const czKV = (label, value) => `<div class="kv"><span class="k">${label}:</span><span class="v">${value}</span></div>`;
 function czSellerRows(t, mode) {
@@ -223,20 +264,21 @@ function czSellerRows(t, mode) {
 /* ---------- Hoja: general y Raciemsa ---------- */
 function czSheetStandard(t, mode, type) {
   const q = t.quote, cond = q.conditions || {}, v = calc(t), annex = q.annex || {};
-  const kind = type === "general" ? "sac" : "pn", cb = czClientBlock(t, mode, type);
+  const sale = type === "venta", igv = czWithIgv(type);
+  const kind = igv ? "sac" : "pn", cb = czClientBlock(t, mode, type);
   const editable = mode !== "pdf";
   const rows = q.lines.map((l, i) => `<tr>
       <td class="c">${editable ? `<input class="ed ed-c" value="${esc(l.qty)}" oninput="czLine(${i},'qty',this.value)">` : esc(czNum(l.qty))}</td>
-      <td class="c">${czField(mode, l.code ?? t.serial ?? "", `czLine(${i},'code',this.value)`, { cls: "ed-c", ph: "cód." })}</td>
-      <td>${czField(mode, l.desc, `czLine(${i},'desc',this.value)`, { cls: "ed-wide", ph: "Descripción del trabajo o producto", list: "cz-lines" })}</td>
+      <td class="c">${czField(mode, l.code ?? t.serial ?? "", `czLine(${i},'code',this.value)`, { cls: "ed-c", ph: sale ? "cód. radiador" : "cód." })}</td>
+      <td>${czField(mode, l.desc, `czLine(${i},'desc',this.value)`, { cls: "ed-wide", ph: "Descripción del trabajo o producto", list: "cz-lines", attrs: sale ? "" : 'onchange="czAutoService()"' })}</td>
       <td class="r">${editable ? `<input class="ed ed-r" id="cz-p-${i}" value="${esc(czMoney(l.price))}" onfocus="this.value=czLineRaw(${i});this.select()" onblur="this.value=czMoney(czLineRaw(${i}))" oninput="czLine(${i},'price',this.value)">` : czMoney(l.price)}</td>
       <td class="r" id="cz-a-${i}">${czMoney(round(l.qty * l.price))}</td>
       ${editable ? `<td class="no-pdf sh-x"><button class="cz-x" title="Quitar fila" onclick="czRemoveLine(${i})">×</button></td>` : ""}</tr>`).join("");
   const hasPhotos = (quotePhotos.get(t) || []).length > 0;
-  const brandBig = czField(mode, t.vehicle?.brand, "czBrand(this.value)", { cls: "ed-big", ph: type === "general" ? "MARCA Y MODELO (ej.: VOLVO FH)" : "MARCA Y MODELO" });
+  const brandBig = czField(mode, t.vehicle?.brand, "czBrand(this.value)", { cls: "ed-big", ph: igv ? "MARCA Y MODELO (ej.: VOLVO FH)" : "MARCA Y MODELO" });
   const filler = `<tr class="sh-fill"><td></td><td></td><td class="sh-veh ${hasPhotos ? "has-photo" : ""}"><div class="sh-cellbox">${czCellPhotos(t, mode)}${brandBig}</div></td><td></td><td></td>${editable ? '<td class="no-pdf sh-x"></td>' : ""}</tr>`;
   const discount = editable ? `<input class="ed ed-r" value="${esc(czMoney(q.discount))}" onfocus="this.value=czRaw(czCurrent().quote.discount)" onblur="this.value=czMoney(czRaw(czCurrent().quote.discount))" oninput="czDiscount(this.value)">` : czMoney(q.discount);
-  const totals = type === "general"
+  const totals = igv
     ? `<tr><td>SUB TOTAL</td><td id="cz-t-sum">${czMoney(v.sum)}</td></tr>
        <tr><td>DESCUENTO</td><td class="b">${discount}</td></tr>
        <tr><td>VALOR DE VENTA</td><td class="b hl" id="cz-t-base">${czMoney(v.base)}</td></tr>
@@ -251,23 +293,118 @@ function czSheetStandard(t, mode, type) {
   const itemTitle = `ITEM 01: ${czField(mode, annex.title || t.equipment, "czTitle(this.value)", { cls: "ed-wide up", ph: "TÍTULO DEL SERVICIO (ej.: EVALUACION, MANTENIMIENTO DE RADIADOR DE H2O)" })}`;
   const motor = `MOTOR-${czField(mode, brand, "czBrand(this.value)", { cls: "up", ph: "MARCA MODELO" })}${type === "raciemsa" ? ` COD: ${czField(mode, t.serial, "czSerial(this.value)", { cls: "up", ph: "R-___", size: 8 })}` : ""}`;
   const hasDesc = editable || String(annex.body || "").trim() || String(annex.title || t.equipment || "").trim();
-  return `<div class="sheet sheet-${type}">${czLetterhead(t, kind)}
+  const hint = sale
+    ? "COD.: código del radiador. El precio usual se pone solo; cámbialo si hace falta. En TOTAL puedes escribir el total con IGV."
+    : `COD.: placa o código de la unidad. Al elegir la descripción se llena el servicio de la segunda hoja.${igv ? " En TOTAL puedes escribir el total con IGV." : ""}`;
+  const first = `<div class="sheet sheet-${type}">${czLetterhead(t, kind)}
     <div class="sh-head2"><div class="sh-l">
       ${czKV("RUC", cb.ruc)}${czKV("ATENCION", cb.name)}
-      ${czKV("CLIENTE", czField(mode, q.customer?.contact, "czSet('customer','contact',this.value)", { ph: "Ing. Nombre" }))}
+      ${czKV("CLIENTE", czContactField(t, mode))}
       ${czKV("CELULAR", czField(mode, q.customer?.phone, "czSet('customer','phone',this.value)", { ph: "celular", size: 11 }))}
     </div><div class="sh-r"><div class="kv sh-numline"><span class="k">COTIZACION:</span><span class="v">${czNumberField(t, mode)}</span></div>${czSellerRows(t, mode)}</div></div>${cb.lists}
     <table class="sh-items"><thead><tr><th>CANT.</th><th>COD.</th><th>DESCRIPCION</th><th>P.UNIT.</th><th>IMPORTE</th>${editable ? '<th class="no-pdf sh-x"></th>' : ""}</tr></thead><tbody>${rows}${filler}</tbody></table>
-    ${editable ? `<div class="no-pdf cz-under"><button class="button outline sm" onclick="czAddLine()">＋ Agregar fila</button><span>COD.: placa o código de la unidad. El precio usual se pone solo; cámbialo si hace falta.${type === "general" ? " En TOTAL puedes escribir el total con IGV." : ""}</span>${czLineOptions(t)}</div>${czHistoryBox(t)}` : ""}
-    <div class="sh-bottom"><table class="sh-terms"><caption>TERMINOS Y CONDICIONES</caption>${terms}</table><table class="sh-totals">${totals}</table></div>
+    ${editable ? `<div class="no-pdf cz-under"><button class="button outline sm" onclick="czAddLine()">＋ Agregar fila</button><span>${hint}</span>${czLineOptions(t)}</div>${czHistoryBox(t)}` : ""}
+    <div class="sh-bottom"><table class="sh-terms"><caption>TERMINOS Y CONDICIONES</caption>${terms}</table><table class="sh-totals">${totals}</table></div>`;
+  // Venta: una sola hoja, con la nota, la garantía y las cuentas debajo (como su 278-26).
+  if (sale) return `${first}
+    ${czSaleBlock(t, mode)}
+    ${czBankTable(t, mode)}
+    <p class="sh-nocambios">NO SE ACEPTAN CAMBIOS NI DEVOLUCIONES.</p>
+    ${czFooter(kind)}</div>`;
+  return `${first}
     ${czFooter(kind)}</div>
   <div class="sheet sheet-${type}">${czLetterhead(t, kind)}
     ${czTemplateBar(t, mode)}
     ${hasDesc ? `<h3 class="sh-h3">DESCRIPCIÓN DEL SERVICIO:</h3><p class="sh-item">${itemTitle}<br><span class="sh-motor">${motor}</span></p>${czList(mode, annex.body, "czListInput(this,'body')", false, "Escribe un paso del servicio (uno por línea)")}` : ""}
-    <div class="sh-notes-wrap">${czNotes(mode, annex.notes)}</div>
+    <div class="sh-notes-wrap">${czNotes(mode, annex.notes)}${editable ? czFindings(t) : ""}</div>
     ${czBankTable(t, mode)}
     <p class="sh-nocambios">NO SE ACEPTAN CAMBIOS NI DEVOLUCIONES.</p>
     ${czFooter(kind)}</div>`;
+}
+/* Venta: nota del refrigerante, garantía (si se borra, no sale) y cambio de refrigerante. */
+function czSaleBlock(t, mode) {
+  const s = t.quote.sale || {};
+  const row = (label, key, ph) => mode === "pdf" && !String(s[key] || "").trim() ? ""
+    : `<p class="sh-sale"><b>${label}:</b> ${czField(mode, s[key], `czSet('sale','${key}',this.value)`, { cls: "ed-wide", ph })}</p>`;
+  return `<div class="sh-saleblock">${row("NOTA 01", "note", "Nota para el cliente")}${row("GARANTIA", "warranty", "Garantía (si no aplica, déjalo vacío y no sale)")}${row("Cambio de refrigerante", "coolant", "SI / NO")}</div>`;
+}
+/* CLIENTE (la persona): se elige entre los ingenieros conocidos de esa empresa o se escribe otro. */
+function czContacts(t) {
+  const profile = db.quoteLibrary?.profiles?.[t.clientId] || {}, seen = new Set(), out = [];
+  const past = t.clientId ? db.tickets.filter(x => x !== t && x.clientId === t.clientId).map(x => x.quote?.customer?.contact) : [];
+  for (const name of [...(profile.contacts || []), profile.contact, ...past]) {
+    const k = czKey(name); if (!k || k === "ing" || seen.has(k)) continue; seen.add(k); out.push(String(name).trim());
+  }
+  return out;
+}
+function czContactField(t, mode) {
+  const field = czField(mode, t.quote.customer?.contact, "czSet('customer','contact',this.value)", { ph: "Ing. Nombre", id: "cz-contact" });
+  if (mode === "pdf") return field;
+  const list = czContacts(t);
+  return field + (list.length > 1 ? `<select class="no-pdf cz-mini" title="Elegir contacto" onchange="czPickContact(this.value)"><option value="">▾</option>${list.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join("")}</select>` : "");
+}
+function czPickContact(name) {
+  const t = czCurrent(); if (!czEditable(t) || !name) return;
+  (t.quote.customer ||= {}).contact = name; save();
+  const e = document.getElementById("cz-contact"); if (e) e.value = name;
+  const pick = document.querySelector(".cz-mini"); if (pick) pick.value = "";
+}
+/* Servicio automático según las filas de la tabla (lista de servicios de la asesora). */
+function czBestService(t) {
+  const keys = new Set(t.quote.lines.map(l => czKey(l.desc)).filter(Boolean));
+  let best = null;
+  for (const tpl of LexQuoteTemplates.templates) {
+    if (!tpl.match?.length || !tpl.match.every(group => group.some(d => keys.has(czKey(d))))) continue;
+    if (!best || tpl.match.length > best.match.length) best = tpl;
+  }
+  return best;
+}
+function czAutoService() {
+  const t = czCurrent(); if (!czEditable(t) || !["general", "raciemsa"].includes(czTypeOf(t))) return;
+  const tpl = czBestService(t), annex = t.quote.annex ||= {}, auto = annex.auto;
+  if (!tpl || auto?.id === tpl.id) return;
+  // Solo se cambia lo que llenó el portal; lo escrito a mano no se toca.
+  if (String(annex.body || "").trim() && annex.body !== auto?.body) return;
+  czApplyService(t, tpl);
+  czRefreshSheet(1);
+  toast("Segunda hoja llenada con «" + tpl.label + "». Revísala y cambia lo que haga falta.");
+}
+function czApplyService(t, tpl) {
+  const annex = t.quote.annex ||= {}, auto = annex.auto || {};
+  if (!String(t.equipment || "").trim() || t.equipment === auto.title) { t.equipment = tpl.title || tpl.label; annex.title = t.equipment; }
+  annex.body = tpl.body || "";
+  // NOTA 01 va siempre (en Supermix ya está fija en la hoja); las notas marcadas se conservan.
+  const fixed = czTypeOf(t) === "supermix" ? [] : [tpl.notes || LexQuoteTemplates.variable];
+  const kept = String(annex.notes || "").split("\n").map(x => x.trim()).filter(x => x && !fixed.includes(x) && !String(auto.notes || "").split("\n").includes(x));
+  annex.notes = [...fixed, ...kept].join("\n");
+  annex.tpl = tpl.id;
+  annex.auto = { id: tpl.id, title: t.equipment, body: annex.body, notes: annex.notes };
+  save();
+}
+/* Notas frecuentes para marcar: los hallazgos del servicio y los avisos generales. */
+function czFindingOptions(t) {
+  const tpl = LexQuoteTemplates.templates.find(x => x.id === t.quote.annex?.tpl);
+  const seen = new Set();
+  return [...(tpl?.findings || []), ...LexQuoteTemplates.notes].filter(x => { const k = czKey(x); if (seen.has(k)) return false; seen.add(k); return true; });
+}
+function czFindings(t) {
+  const have = new Set(String(t.quote.annex?.notes || "").split("\n").map(czKey));
+  const options = czFindingOptions(t);
+  return `<div class="no-pdf cz-findings"><b>Notas frecuentes (marca para agregar):</b>${options.map((x, i) => `<label><input type="checkbox" ${have.has(czKey(x)) ? "checked" : ""} onchange="czToggleNote(${i},this.checked)"> ${esc(x)}</label>`).join("")}</div>`;
+}
+function czToggleNote(i, on) {
+  const t = czCurrent(); if (!czEditable(t)) return;
+  const text = czFindingOptions(t)[i]; if (!text) return;
+  const annex = t.quote.annex ||= {};
+  const lines = String(annex.notes || "").split("\n").map(x => x.trim()).filter(Boolean).filter(x => czKey(x) !== czKey(text));
+  if (on) lines.push(text);
+  if (on && !lines.some(x => /costos calculados/i.test(x)) && czTypeOf(t) !== "supermix") lines.unshift(LexQuoteTemplates.variable);
+  annex.notes = lines.join("\n"); save(); czRefreshSheet(1);
+}
+function czRefreshSheet(index) {
+  const t = czCurrent(), old = document.querySelectorAll(".cz-paper .sheet")[index]; if (!t || !old) return;
+  const box = document.createElement("div"); box.innerHTML = czSheets(t, "edit");
+  const fresh = box.querySelectorAll(".sheet")[index]; if (fresh) old.replaceWith(fresh);
 }
 
 /* ---------- Hoja: Supermix ---------- */
@@ -336,7 +473,7 @@ function czEditor(t) {
   return `<section class="cz-edit quote-workspace">
     <div class="cz-bar"><button class="button ghost cz-back" onclick="czBack()">← Volver</button><div class="cz-bar-title"><b>${esc(czTypes[czTypeOf(t)].title)}</b>${t.quote.number ? `<span class="cz-no">N.º ${esc(t.quote.number)}</span>` : '<span class="cz-draft">Borrador</span>'}</div>
       <span class="cz-hint">${locked ? "Cotización aprobada: solo lectura. Usa «Copiar» en la lista para hacer otra." : "Escribe en los recuadros amarillos. El amarillo no sale en el PDF."}</span>
-      <span id="cz-error" role="alert"></span>${locked ? "" : `<button class="button cz-pdf" onclick="czPdf()">↓ Descargar PDF</button>`}</div>
+      <span id="cz-error" role="alert"></span>${czCanFolders() ? `<button class="button ghost sm cz-folder" onclick="czPickFolder()" title="Carpeta donde se guarda el PDF de este tipo">📁 <span id="cz-folder-name">Carpeta</span></button>` : ""}${locked ? "" : `<button class="button cz-pdf" onclick="czPdf()">↓ Descargar PDF</button>`}</div>
     <div class="cz-paper ${locked ? "is-locked" : ""}">${czSheets(t, locked ? "pdf" : "edit")}</div>
   </section>`;
 }
@@ -417,8 +554,8 @@ const czKey = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLo
 const czLinePrices = () => (db.quoteLibrary?.linePrices || []).filter(x => x && x.desc);
 /* Otras cotizaciones del mismo tipo, de la más reciente a la más antigua. */
 function czPastQuotes(t) {
-  const type = czTypeOf(t), when = x => String(x.quote.date || x.received || "");
-  return db.tickets.filter(x => x !== t && x.quote?.lines?.length && czTypeOf(x) === type)
+  const type = czFamily(czTypeOf(t)), when = x => String(x.quote.date || x.received || "");
+  return db.tickets.filter(x => x !== t && x !== cz.fresh && x.quote?.lines?.length && czFamily(czTypeOf(x)) === type)
     .sort((a, b) => when(b).localeCompare(when(a)) || Number(b.id) - Number(a.id));
 }
 /* Precio usual de una línea: lo último cobrado (primero al mismo cliente) y, si no hay, el del catálogo privado. */
@@ -444,7 +581,8 @@ function czLineOptions(t) {
   const count = new Map();
   for (const x of czPastQuotes(t)) for (const l of x.quote.lines) { const d = String(l.desc || "").trim(); if (d) count.set(d, (count.get(d) || 0) + 1); }
   const seen = new Set(), options = [];
-  for (const d of [...czLinePrices().map(x => x.desc), ...[...count].sort((a, b) => b[1] - a[1]).slice(0, 40).map(([d]) => d)]) {
+  const service = czTypeOf(t) === "venta" ? LexQuoteTemplates.sale.lines : LexQuoteTemplates.templates.flatMap(x => (x.match || []).map(g => g[0]));
+  for (const d of [...service, ...czLinePrices().map(x => x.desc), ...[...count].sort((a, b) => b[1] - a[1]).slice(0, 40).map(([d]) => d)]) {
     const k = czKey(d); if (!k || seen.has(k)) continue; seen.add(k); options.push(d);
   }
   return `<datalist id="cz-lines">${options.map(d => `<option value="${esc(d)}"></option>`).join("")}</datalist>`;
@@ -510,14 +648,9 @@ function czTemplate(id) {
   const { own, builtin } = quoteTemplateChoices();
   const tpl = [...own, ...builtin].find(x => x.id === id); if (!tpl) return;
   const annex = t.quote.annex ||= {};
-  if (!t.equipment.trim()) { t.equipment = tpl.label.replace(/\s*\(.*?\)\s*/g, " ").trim(); annex.title = t.equipment; }
-  if (tpl.body) annex.body = annex.body?.trim() ? annex.body.trim() + "\n" + tpl.body : tpl.body;
-  const existing = (annex.notes || "").split("\n").map(s => s.trim()).filter(Boolean);
-  // En Supermix la nota de costos variables ya va fija en la hoja.
-  const notes = (tpl.notes || "").split("\n").map(s => s.trim())
-    .filter(s => s && !s.includes("[") && !existing.includes(s) && !(czTypeOf(t) === "supermix" && /costos calculados/i.test(s)));
-  annex.notes = [...existing, ...notes].join("\n");
-  save(); czRender(); toast("Descripción lista. Puedes editarla en la hoja.");
+  if (String(annex.body || "").trim() && annex.body !== annex.auto?.body && !confirm("¿Reemplazar los pasos escritos por los de «" + tpl.label + "»?")) return;
+  czApplyService(t, tpl);
+  czRender(); toast("Descripción lista. Puedes editarla en la hoja.");
 }
 function czSetNumber(field) {
   const t = czCurrent(); if (!czEditable(t) || t.quote.number) return;
@@ -556,6 +689,8 @@ let czExporting = false;
 async function czPdf() {
   const t = czCurrent(); if (!t || czExporting) return;
   czError("");
+  // La carpeta se pide al inicio, mientras el clic en «Descargar PDF» sigue vigente.
+  const folder = await czFolderReady(czTypeOf(t));
   if (czEditable(t)) {
     if (!t.clientId) {
       const n = t.quote.newClient || {};
@@ -568,7 +703,9 @@ async function czPdf() {
     if (t.quote.lines.some(l => !String(l.desc).trim() || !(Number(l.qty) > 0))) { czRender(); return czError("Cada fila necesita descripción y cantidad mayor que cero."); }
     const v = calc(t);
     if ((t.quote.discount || 0) > v.sum + (v.overhead || 0)) return czError("El descuento no puede superar el subtotal.");
-    if (!t.equipment.trim()) t.equipment = t.quote.lines[0].desc;
+    if (!t.equipment.trim()) t.equipment = czTypeOf(t) === "venta"
+      ? "VENTA DE " + t.quote.lines[0].desc.trim().toUpperCase().replace(/^VENTA DE /, "") + (t.vehicle?.brand ? " PARA " + t.vehicle.brand.toUpperCase() : "")
+      : t.quote.lines[0].desc;
     (t.quote.annex ||= {}).title = t.equipment.trim();
     try { await ensureQuoteNumber(t); } catch { return czError("No se pudo asignar el número de cotización. Revisa tu conexión."); }
     if (!save()) return czError("No se pudo guardar la cotización.");
@@ -586,14 +723,84 @@ async function czPdf() {
   try {
     await Promise.all([...host.querySelectorAll("img")].map(img => img.complete ? null : new Promise(r => { img.onload = img.onerror = r; })));
     const { exportSheets } = await import(new URL("assets/js/pdf-export.js", document.baseURI).href);
-    await exportSheets([...host.querySelectorAll(".sheet")], czFilename(t));
-    toast("PDF descargado. Revisa tu carpeta Descargas.");
+    const name = czFilename(t), blob = await exportSheets([...host.querySelectorAll(".sheet")], name, { blob: true });
+    const saved = folder ? await czWriteFile(folder, name, blob) : false;
+    if (saved === "cancel") toast("No se guardó: ya existía un PDF con ese nombre.");
+    else if (saved) toast("PDF guardado en la carpeta «" + folder.name + "».");
+    else { pdfDownload(blob, name); toast("PDF descargado. Revisa tu carpeta Descargas."); }
   } catch (e) {
     console.error(e); czError("No se pudo crear el PDF: " + (e.message || e));
   } finally {
     host.remove(); czExporting = false;
     const b = document.querySelector(".cz-pdf"); if (b) { b.disabled = false; b.textContent = "↓ Descargar PDF"; }
   }
+}
+
+/* ---------- Carpeta de cada tipo (Chrome y Edge) ----------
+   El navegador no deja escribir una ruta: la carpeta se elige una vez con la ventana de
+   Windows y se recuerda en este navegador. Sin carpeta, el PDF va a Descargas. */
+const czFolders = {};
+const czCanFolders = () => typeof window.showDirectoryPicker === "function";
+function czFolderDb() {
+  return new Promise((resolve, reject) => {
+    const r = indexedDB.open("lexsan-carpetas", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("carpetas");
+    r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error);
+  });
+}
+async function czFolderGet(type) {
+  if (czFolders[type]) return czFolders[type];
+  try {
+    const store = (await czFolderDb()).transaction("carpetas").objectStore("carpetas");
+    return czFolders[type] = await new Promise(resolve => { const q = store.get(type); q.onsuccess = () => resolve(q.result || null); q.onerror = () => resolve(null); });
+  } catch { return null; }
+}
+async function czFolderSet(type, handle) {
+  czFolders[type] = handle;
+  try {
+    const tx = (await czFolderDb()).transaction("carpetas", "readwrite");
+    tx.objectStore("carpetas").put(handle, type);
+    await new Promise(resolve => { tx.oncomplete = tx.onerror = resolve; });
+  } catch {}
+}
+const czFolderSkip = (type, value) => { try { if (value === undefined) return localStorage.getItem("lexsan-carpeta-no-" + type) === "1"; value ? localStorage.setItem("lexsan-carpeta-no-" + type, "1") : localStorage.removeItem("lexsan-carpeta-no-" + type); } catch {} return false; };
+async function czPickFolder(type) {
+  type ||= czTypeOf(czCurrent());
+  try {
+    const handle = await window.showDirectoryPicker({ id: "lexsan-" + type, mode: "readwrite" });
+    await czFolderSet(type, handle); czFolderSkip(type, false); czFolderLabel();
+    toast("Las cotizaciones " + czTypes[type].short + " se guardarán en «" + handle.name + "».");
+    return handle;
+  } catch { return null; }
+}
+async function czFolderReady(type) {
+  if (!czCanFolders()) return null;
+  let handle = await czFolderGet(type);
+  if (!handle) {
+    if (czFolderSkip(type)) return null;
+    toast("Elige la carpeta donde se guardarán las cotizaciones " + czTypes[type].short + ".");
+    handle = await czPickFolder(type);
+    if (!handle) { czFolderSkip(type, true); return null; }
+  }
+  try {
+    if (await handle.queryPermission({ mode: "readwrite" }) === "granted" || await handle.requestPermission({ mode: "readwrite" }) === "granted") return handle;
+  } catch {}
+  return null;
+}
+async function czWriteFile(folder, name, blob) {
+  try {
+    let exists = false;
+    try { await folder.getFileHandle(name); exists = true; } catch {}
+    if (exists && !confirm("Ya existe «" + name + "» en la carpeta " + folder.name + ". ¿Reemplazarlo?")) return "cancel";
+    const file = await folder.getFileHandle(name, { create: true }), out = await file.createWritable();
+    await out.write(blob); await out.close();
+    return true;
+  } catch (e) { console.error(e); return false; }
+}
+async function czFolderLabel() {
+  const t = czCurrent(), label = document.getElementById("cz-folder-name"); if (!t || !label) return;
+  const handle = await czFolderGet(czTypeOf(t));
+  label.textContent = handle ? handle.name : "Elegir carpeta";
 }
 
 /* ---------- Pintado ---------- */
@@ -604,6 +811,7 @@ function czRender() {
   if (cz.view === "edit" && !t) cz.view = "home";
   page.innerHTML = cz.view === "edit" ? czEditor(t) : czHome();
   czTopbar();
+  if (cz.view === "edit") czFolderLabel();
 }
 function czRenderKeep(id) {
   const field = document.getElementById(id), pos = field?.selectionStart;
@@ -624,6 +832,8 @@ document.addEventListener("paste", e => {
   e.preventDefault(); document.execCommand("insertText", false, text);
 });
 /* Todo el portal se reduce a esta pantalla. */
+const czSaveBase = save;
+save = function () { cz.fresh = null; return czSaveBase.apply(this, arguments); };
 // Una sincronización no redibuja la hoja mientras alguien escribe en ella.
 render = function () { if (cz.view === "edit" && document.activeElement?.closest?.(".cz-paper")) return; czRender(); };
 go = function () { cz.view = "home"; cz.id = null; modal = null; czRender(); };
