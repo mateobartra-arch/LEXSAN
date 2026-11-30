@@ -20,6 +20,7 @@ import {
   runTransaction,
   serverTimestamp,
   onSnapshot,
+  deleteDoc,
 } from "firebase/firestore";
 
 export async function createFirebaseAdapter(config) {
@@ -169,6 +170,13 @@ export async function createFirebaseAdapter(config) {
         return next;
       }));
     },
+    // Solo borradores sin número (las reglas lo exigen).
+    async removeTicket(id) {
+      const ref = path("tickets", id);
+      await deleteDoc(doc(firestore, ref));
+      baseline.delete(ref);
+      revisions.delete(ref);
+    },
     async saveBankAccounts(bankAccounts) {
       const ref = doc(firestore, prefix + "/settings/quoteLibrary");
       await runTransaction(firestore, async tx => {
@@ -205,9 +213,10 @@ export async function createFirebaseAdapter(config) {
         revisions.set(record.path, record.revision);
         changed = true;
       }
-      if (group === "tickets" && user.role === "tecnico") {
+      if (group === "tickets") {
         for (const path of merged.keys()) {
-          if (visible.has(path)) continue;
+          // Un borrador eliminado en otra PC desaparece; lo nuevo aún sin guardar se conserva.
+          if (visible.has(path) || (user.role !== "tecnico" && !revisions.has(path))) continue;
           merged.delete(path);
           baseline.delete(path);
           revisions.delete(path);

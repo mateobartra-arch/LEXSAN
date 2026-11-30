@@ -1,16 +1,18 @@
 const {chromium}=require("playwright"),assert=require("node:assert/strict");
-// Cotizador sobre la hoja: general, Raciemsa y Supermix, con su PDF. Datos ficticios.
+// Cotizador sobre la hoja: general, venta, Raciemsa y Supermix, con su PDF. Datos ficticios.
 (async()=>{
  const browser=await chromium.launch({channel:"msedge",headless:true});
  const page=await browser.newPage({viewport:{width:1280,height:900},acceptDownloads:true});
  const errors=[];page.on("pageerror",e=>errors.push(e.message));
+ // Sin carpeta elegida: el PDF va a Descargas (la carpeta se prueba aparte, al final).
+ await page.addInitScript(()=>{window.showDirectoryPicker=undefined;});
  await page.goto("http://127.0.0.1:4173");
  const yy=await page.evaluate(()=>iso().slice(2,4));
  await page.evaluate(()=>{
    db.clients.unshift({id:"20999999991",type:"ruc",name:"CLIENTE PRUEBA SUPERMIX"},{id:"20999999992",type:"ruc",name:"CLIENTE PRUEBA RACIEMSA"});
    db.quoteLibrary={issuers:[{id:"sac",name:"EMISOR SAC DE PRUEBA",ruc:"20000000001",lastNumber:900,lines:["Dirección de prueba 1","www.ejemplo.test"]},{id:"pn",name:"EMISOR PN DE PRUEBA",ruc:"10000000001",lastNumber:5000,lines:["Dirección de prueba 2"]}],
     profiles:{"20999999991":{segment:"supermix",issuer:"pn",format:"detailed",presentation:"base",overheadPercent:16,paymentDays:30,letter:true},
-              "20999999992":{segment:"raciemsa",issuer:"pn",format:"standard",presentation:"base",paymentDays:30,contact:"Ing. Contacto Prueba",unitPrefix:"R-"}},
+              "20999999992":{segment:"raciemsa",issuer:"pn",format:"standard",presentation:"base",paymentDays:30,contact:"Ing. Contacto Prueba",contacts:["Ing. Contacto Prueba","Ing. Segundo Prueba"],unitPrefix:"R-"}},
     costCatalog:[{group:"Materiales",desc:"Aditivo desengrasante",unit:"gl",price:60},{group:"Mano de obra",desc:"Técnico especializado primero",unit:"hora",price:18.75}],
     linePrices:[{desc:"Mantenimiento, reparación de intercooler",price:250,raciemsa:290},{desc:"Radiador de H2O importado",price:2000,models:{"T800":2100}}],
     seller:{name:"Asesora Prueba",email:"prueba@ejemplo.test",phone:"900000000"},
@@ -26,6 +28,9 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
  assert.equal(await page.locator(".cz-paper .sheet").count(),2);
  assert.equal(await page.locator("#cz-number").inputValue(),"5001");
  assert.equal(await sheet(0).getByPlaceholder("Ing. Nombre").inputValue(),"Ing. Contacto Prueba");
+ // Raciemsa: se elige entre sus dos ingenieros.
+ await sheet(0).locator(".cz-mini").selectOption("Ing. Segundo Prueba");
+ assert.equal(await sheet(0).getByPlaceholder("Ing. Nombre").inputValue(),"Ing. Segundo Prueba");
  await sheet(1).getByPlaceholder("R-___").fill("R-777");
  await sheet(0).getByPlaceholder("Descripción del trabajo o producto").first().fill("Mantenimiento, sondeo de radiador de H2O");
  await sheet(0).locator(".sh-items input.ed-r").first().fill("255");
@@ -37,8 +42,13 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
  await sheet(0).locator(".sh-totals input").fill("10");
  assert.equal(await page.locator("#cz-t-base").innerText(),"S/ 543.00");
  assert.equal(await page.locator("#cz-t-igv").count(),0);
- await sheet(1).locator(".cz-tplbar select").selectOption("lx-radiador-intercooler");
+ // La segunda hoja se llenó sola con el servicio de radiador e intercooler (lista de la asesora).
+ assert.match(await sheet(1).locator(".sh-item input").first().inputValue(),/REPARACIÓN DE RADIADOR DE H2O E INTERCOOLER/);
  assert.ok((await sheet(1).locator(".sh-list li").count())>8);
+ assert.match(await sheet(1).locator(".sh-notes").innerText(),/costos calculados son variables/);
+ // Notas frecuentes: se marcan y se agregan.
+ await sheet(1).locator(".cz-findings label").filter({hasText:"fugas en panal"}).locator("input").check();
+ assert.match(await sheet(1).locator(".sh-notes").innerText(),/El intercooler presenta fugas en panal/);
  assert.equal(await sheet(0).locator(".sh-items tbody tr").first().locator("input").nth(1).inputValue(),"R-777");
  assert.match(await download("cz-raciemsa.pdf"),new RegExp("^COTIZACION Nº5001-"+yy+" .* - CLIENTE PRUEBA RACIEMSA\\.pdf$"));
 
@@ -78,12 +88,35 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
  await page.evaluate(()=>{const c=document.createElement("canvas");c.width=480;c.height=340;const g=c.getContext("2d");const gr=g.createLinearGradient(0,0,480,340);gr.addColorStop(0,"#9aa4ad");gr.addColorStop(1,"#4b555e");g.fillStyle=gr;g.fillRect(0,0,480,340);g.strokeStyle="#ddd";for(let x=20;x<460;x+=12){g.beginPath();g.moveTo(x,30);g.lineTo(x,310);g.stroke();}g.fillStyle="#fff";g.font="bold 28px Arial";g.fillText("FOTO DE PRUEBA",110,180);addQuotePhoto(czCurrent(),c.toDataURL("image/jpeg",.85));czRender();});
  assert.equal(await sheet(0).locator(".sh-items .sh-cellphotos img").count(),1);
  assert.equal(await sheet(1).locator("img:not(.lh-logo img)").count(),0);
- await sheet(1).locator(".cz-tplbar select").selectOption("lx-venta-radiador");
+ await sheet(1).locator(".cz-tplbar select").selectOption("lx-rad-rep");
+ assert.match(await sheet(1).locator(".sh-item input").first().inputValue(),/EVALUACIÓN, MANTENIMIENTO Y REPARACIÓN DE RADIADOR DE H2O/);
  assert.match(await download("cz-general.pdf"),/^COTIZACION Nº950-.* - TRANSPORTES PRUEBA NUEVA\.pdf$/);
  assert.equal(await page.evaluate(()=>db.clients.some(c=>c.id==="20888888881")),true);
 
- // Historial por unidad: R-777 ya se cotizó; se usan sus ítems y el precio sale del historial.
+ // 4) Venta: una sola hoja, con nota, garantía y cuentas; el precio sale del historial de la S.A.C.
  await page.getByRole("button",{name:"← Volver"}).click();
+ const listed=await page.locator(".cz-list tbody tr").count();
+ await page.getByRole("button",{name:/Cotización general/}).click();
+ await page.getByRole("button",{name:"← Volver"}).click();
+ assert.equal(await page.locator(".cz-list tbody tr").count(),listed,"abrir y volver no deja borradores vacíos");
+ await page.getByRole("button",{name:/Cotización de venta/}).click();
+ assert.equal(await page.locator(".cz-paper .sheet").count(),1);
+ assert.equal(await sheet(0).getByPlaceholder("Descripción del trabajo o producto").first().inputValue(),"Radiador de H2O importado");
+ assert.equal(await sheet(0).locator(".sh-items input.ed-r").first().inputValue(),"S/ 1,694.92");
+ assert.match(await sheet(0).locator(".sh-saleblock").innerHTML(),/06 MESES POR DEFECTO/);
+ assert.equal(await sheet(0).locator(".bk").count(),1);
+ await page.locator("#cz-ruc").fill("20888888881");
+ assert.match(await download("cz-venta.pdf"),new RegExp("^COTIZACION Nº951-"+yy+" VENTA DE RADIADOR DE H2O IMPORTADO - TRANSPORTES PRUEBA NUEVA\.pdf$"));
+ // Garantía vacía: no sale en el PDF.
+ assert.equal(await page.evaluate(()=>{const t=czCurrent();t.quote.sale.warranty="";return /GARANTIA/.test(czSheets(t,"pdf"));}),false);
+
+ // Pestañas por tipo.
+ await page.getByRole("button",{name:"← Volver"}).click();
+ await page.getByRole("tab",{name:/Venta/}).click();
+ assert.equal(await page.locator(".cz-list tbody tr").count(),1);
+ await page.getByRole("tab",{name:/Todas/}).click();
+
+ // Historial por unidad: R-777 ya se cotizó; se usan sus ítems y el precio sale del historial.
  await page.getByRole("button",{name:/Cotización Raciemsa/}).click();
  assert.equal(await page.locator("#cz-history").isVisible(),false);
  await sheet(1).getByPlaceholder("R-___").fill("R-777");
@@ -95,15 +128,31 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
  await sheet(0).getByPlaceholder("Descripción del trabajo o producto").nth(2).fill("Mantenimiento, sondeo de radiador de H2O");
  assert.equal(await sheet(0).locator(".sh-items input.ed-r").nth(2).inputValue(),"S/ 255.00");
 
- // Lista y copia.
+ // Borradores: se pueden eliminar (con número, no).
  await page.getByRole("button",{name:"← Volver"}).click();
+ const before=await page.locator(".cz-list tbody tr").count();
+ assert.equal(await page.locator(".cz-list tbody tr").filter({hasText:"5001-"+yy}).getByRole("button",{name:"Eliminar"}).count(),0);
+ page.once("dialog",d=>d.accept());
+ await page.locator(".cz-list tbody tr").filter({hasText:"Borrador"}).first().getByRole("button",{name:"Eliminar"}).click();
+ assert.equal(await page.locator(".cz-list tbody tr").count(),before-1);
+
+ // Lista y copia.
  await page.locator(".cz-list tbody tr").filter({hasText:"5001-"+yy}).getByRole("button",{name:"Copiar"}).click();
  assert.equal(await page.locator("#cz-number").inputValue(),"5003");
+ // Carpeta elegida para Raciemsa: el PDF se guarda ahí (selector de carpetas simulado).
+ await page.evaluate(()=>{window.__saved=[];const files=new Set();window.showDirectoryPicker=async()=>({name:"Raciemsa-PRUEBA",
+   queryPermission:async()=>"granted",requestPermission:async()=>"granted",
+   getFileHandle:async(n,o)=>{if(!files.has(n)&&!o?.create)throw new DOMException("no","NotFoundError");files.add(n);return{createWritable:async()=>({write:async b=>window.__saved.push([n,b.size]),close:async()=>{}})};}});czRender();});
+ await page.getByRole("button",{name:"↓ Descargar PDF"}).click();
+ await page.waitForFunction(()=>window.__saved.length===1,null,{timeout:60000});
+ assert.match(await page.evaluate(()=>window.__saved[0][0]),new RegExp("^COTIZACION Nº5003-"+yy));
+ assert.ok(await page.evaluate(()=>window.__saved[0][1])>10000);
+ assert.equal(await page.locator("#cz-folder-name").innerText(),"Raciemsa-PRUEBA");
  // Supermix nueva arranca con el juego típico del catálogo.
  const typical=await page.evaluate(()=>{db.quoteLibrary.costSets=[{id:"rad",label:"Radiador",default:true,items:[{group:"Equipos utilizados",desc:"Compresora",unit:"hora",qty:1,price:15},{group:"Mano de obra",desc:"Técnico especializado primero",unit:"hora",qty:8,price:18.75}]}];czBack();czNew("supermix");return czCurrent().quote.lines.map(l=>l.desc+":"+l.qty).join(",");});
  assert.equal(typical,"Compresora:1,Técnico especializado primero:8");
  assert.equal(await page.locator("#cz-t-sum").innerText(),"165.00");
  await page.screenshot({path:"test-results/cz-hoja.png",fullPage:true});
  assert.deepEqual(errors,[]);
- await browser.close();console.log("PASS: hoja editable Raciemsa, Supermix y general, PDF, copia.");
+ await browser.close();console.log("PASS: hoja editable general, venta, Raciemsa y Supermix; servicio automático, contactos, pestañas, borradores, carpeta y PDF.");
 })().catch(e=>{console.error(e);process.exit(1)});

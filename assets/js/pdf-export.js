@@ -3,7 +3,7 @@
 import { jsPDF } from "jspdf";
 import html2canvas from "html2canvas";
 
-export async function exportSheets(sheets, filename) {
+export async function exportSheets(sheets, filename, options = {}) {
   const pdf = new jsPDF({ unit: "mm", format: "a4", compress: true });
   let first = true;
   for (const sheet of sheets) {
@@ -22,5 +22,7 @@ export async function exportSheets(sheets, filename) {
       pdf.addImage(slice.toDataURL("image/jpeg", 0.9), "JPEG", 0, 0, 210, slice.height * 210 / canvas.width);
     }
   }
+  // Con «blob» devuelve el archivo para guardarlo en una carpeta elegida.
+  if (options.blob) return pdf.output("blob");
   pdf.save(filename);
 }

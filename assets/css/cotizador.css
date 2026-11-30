@@ -281,3 +281,30 @@
 .cz-history { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 6px 0 10px; padding: 8px 12px; border: 1px solid #b2ddff; background: #eff8ff; border-radius: 8px; font-size: 13px; color: #1d2939; }
 .cz-history[hidden] { display: none; }
 .cz-history span { flex: 1; min-width: 220px; }
+
+/* Cuatro tipos, pestañas por tipo y borradores. */
+.cz-types { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 1100px) { .cz-types { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 760px) { .cz-types { grid-template-columns: 1fr; } }
+.cz-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; border-bottom: 1px solid var(--cz-line, #e4e7ec); }
+.cz-tabs button { border: 0; background: none; padding: 9px 14px; font: inherit; font-size: 14px; color: var(--cz-muted, #667085); border-bottom: 2px solid transparent; margin-bottom: -1px; cursor: pointer; }
+.cz-tabs button small { display: inline-block; min-width: 18px; padding: 0 6px; margin-left: 4px; border-radius: 9px; background: #f2f4f7; font-size: 11.5px; color: #475467; }
+.cz-tabs button.on { color: var(--cz-ink, #172133); font-weight: 600; border-bottom-color: var(--cz-accent, #f04e16); }
+.cz-tabs button.on small { background: var(--cz-accent-soft, #fff1ea); color: var(--cz-accent, #f04e16); }
+.cz-next { display: block; color: var(--cz-muted, #667085); font-size: 11.5px; margin-top: 2px; }
+.cz-del { color: #b42318 !important; }
+.cz-folder { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Contacto: elegir entre los conocidos. */
+.sheet .cz-mini { margin-left: 4px; padding: 0 2px; font-size: 12px; border: 1px solid #c99700; background: #fff4bf; border-radius: 3px; height: 20px; vertical-align: middle; }
+/* Notas frecuentes para marcar (no salen en el PDF). */
+.sheet .cz-findings { margin: 8px 0 4px; padding: 8px 10px; border: 1px dashed #c99700; background: #fffbea; border-radius: 6px; font-size: 12px; display: grid; gap: 4px; }
+.sheet .cz-findings label { display: flex; gap: 6px; align-items: flex-start; font-weight: 400; cursor: pointer; }
+.sheet .cz-findings input { margin-top: 2px; }
+/* Venta: todo en una hoja. */
+.sheet-venta .sh-items .sh-fill td { height: 190px; }
+.sheet .sh-saleblock { margin: 16px 0 10px; font-size: 13px; }
+.sheet .sh-sale { margin: 3px 0; display: flex; gap: 6px; align-items: baseline; }
+.sheet .sh-sale b { white-space: nowrap; }
+.sheet .sh-sale .ed-wide, .sheet .sh-sale span { flex: 1; }
+.sheet-venta .bk { margin-top: 8px; }
+.sheet-venta .sh-nocambios { margin-top: 14px; }
