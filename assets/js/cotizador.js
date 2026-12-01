@@ -62,7 +62,7 @@ function czHome() {
     <div class="cz-listhead"><h2>${f === "all" ? "Cotizaciones recientes" : "Cotizaciones " + esc(czTypes[f]?.short || "")}</h2><input id="cz-search" placeholder="Buscar por número, cliente, equipo o placa" value="${esc(cz.search)}" oninput="cz.search=this.value;czRenderKeep('cz-search')"></div>
     <div class="cz-list">${rows.length ? `<table><thead><tr><th>N.º</th><th>Fecha</th><th>Cliente</th><th>Servicio / equipo</th><th class="num">Total</th><th></th></tr></thead><tbody>${rows.map(t => {
       const v = calc(t), base = t.quote.presentation === "base";
-      return `<tr><td>${t.quote.number ? `<b class="cz-no">${esc(t.quote.number)}</b>` : `<span class="cz-draft">Borrador</span><small class="cz-next">próx. ${esc(czNextLabel(t))}</small>`}</td><td>${esc(czDate(t.quote.date || t.received))}</td><td><b class="cz-client">${esc(client(t.clientId).name)}</b><small>${esc(czTypes[czTypeOf(t)]?.short || "")}</small></td><td class="cz-muted">${esc(t.equipment || "")}${t.serial ? " · " + esc(t.serial) : ""}</td><td class="num">${czMoney(base ? v.base : v.gross)}<small>${base ? "sin IGV" : "con IGV"}</small></td><td class="cz-actions"><button class="button outline sm" onclick="czOpen(${t.id})">Abrir</button><button class="button ghost sm" onclick="czCopy(${t.id})">Copiar</button>${!t.quote.number && t.status === "evaluacion" ? `<button class="button ghost sm cz-del" title="Eliminar este borrador" onclick="czDelete(${t.id})">Eliminar</button>` : ""}</td></tr>`;
+      return `<tr><td>${t.quote.number ? `<b class="cz-no">${esc(t.quote.number)}</b>` : `<span class="cz-draft">Borrador</span><small class="cz-next">próx. ${esc(czNextLabel(t))}</small>`}</td><td>${esc(czDate(t.quote.date || t.received))}</td><td><b class="cz-client">${esc(client(t.clientId).name)}</b><small>${esc(czTypes[czTypeOf(t)]?.short || "")}</small></td><td class="cz-muted">${esc(t.equipment || "")}${t.serial ? " · " + esc(t.serial) : ""}</td><td class="num">${czMoney(base ? v.base : v.gross)}<small>${base ? "sin IGV" : "con IGV"}</small></td><td class="cz-actions"><button class="button outline sm" onclick="czOpen(${t.id})">Abrir</button><button class="button ghost sm" onclick="czCopy(${t.id})">Copiar</button><button class="button ghost sm cz-del" title="Eliminar esta cotización" onclick="czDelete(${t.id})">Eliminar</button></td></tr>`;
     }).join("")}</tbody></table>` : `<p class="cz-empty">${f === "all" ? "Aún no hay cotizaciones." : "Aún no hay cotizaciones de este tipo."}</p>`}</div>
   </section>`;
 }
@@ -135,17 +135,19 @@ function czNextLabel(t) {
   const n = Number(t.quote.nextNumber || 0) || quoteSeriesMinimum(t, false);
   return n + "-" + String(t.quote.date || iso()).slice(2, 4);
 }
-/* Solo se eliminan borradores sin número: la numeración nunca pierde un número emitido. */
+/* Cualquier cotización se puede eliminar (pedido del 01/12/2026). El número de una
+   cotización eliminada no se vuelve a usar: la serie sigue adelante. */
 async function czDelete(id) {
-  const t = ticket(id); if (!t || t.quote.number || t.status !== "evaluacion") return;
-  const name = client(t.clientId).name;
-  if (!confirm("¿Eliminar este borrador" + (t.clientId ? " de " + name : "") + "? No se puede deshacer.")) return;
+  const t = ticket(id); if (!t) return;
+  const who = t.clientId ? " de " + client(t.clientId).name : "";
+  const what = t.quote.number ? "la cotización " + t.quote.number + who + "? Su número no se vuelve a usar." : "este borrador" + who + "?";
+  if (!confirm("¿Eliminar " + what + " No se puede deshacer.")) return;
   try {
     if (LexStore.mode !== "local") { await LexStore.flush?.(); await LexStore.adapter.removeTicket(t.id); }
   } catch (e) { return toast("No se pudo eliminar: " + (e.message || e)); }
   const i = db.tickets.indexOf(t); if (i >= 0) db.tickets.splice(i, 1);
   if (LexStore.mode === "local") save();
-  czRender(); toast("Borrador eliminado.");
+  czRender(); toast(t.quote.number ? "Cotización " + t.quote.number + " eliminada." : "Borrador eliminado.");
 }
 function czCopy(id) {
   const source = ticket(id); if (!source) return;
