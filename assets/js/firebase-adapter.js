@@ -170,7 +170,7 @@ export async function createFirebaseAdapter(config) {
         return next;
       }));
     },
-    // Solo borradores sin número (las reglas lo exigen).
+    // Eliminar una cotización (solo gerencia y administración, según las reglas).
     async removeTicket(id) {
       const ref = path("tickets", id);
       await deleteDoc(doc(firestore, ref));

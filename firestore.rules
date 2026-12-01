@@ -58,8 +58,8 @@ service cloud.firestore {
     && (request.resource.data.payload.status == 'evaluacion'
       || (request.resource.data.payload.quickSale == true && request.resource.data.payload.status in ['documento','cerrado']));
    allow update: if nextVersion() && validTicket() && request.resource.data.payload.id == resource.data.payload.id && (office(org) || (assigned() && safeTechnicalEdit()));
-   // Solo se eliminan borradores de cotización sin número; lo emitido nunca se borra.
-   allow delete: if office(org) && resource.data.payload.status == 'evaluacion' && resource.data.payload.quote.get('number', '') == '';
+   // Gerencia y administración pueden eliminar cualquier cotización (pedido del 01/12/2026).
+   allow delete: if office(org);
   }
   match /organizations/{org}/invoices/{number} {
    allow read: if office(org);

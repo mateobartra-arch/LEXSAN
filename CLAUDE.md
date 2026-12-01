@@ -61,7 +61,7 @@ Cotizador de LEXSAN (Arequipa). Desde el 28/11/2026 el portal muestra **solo cot
 - El PDF se puede guardar en una carpeta por tipo (File System Access, Chrome/Edge); sin carpeta va a Descargas.
 - Publicar la numeración por emisor exige cargar antes `privado/catalogo-emisores.json` en Firestore; sin eso la serie arrancaría desde el último número que conozca el portal.
 - Antes de cambiar cualquier cosa de cotizaciones, leer `privado/COMO-COTIZA-LEXSAN.md` (carpeta local, fuera de Git): emisores, formatos por cliente, plantillas de pasos, notas y precios de referencia.
-- Roles: `gerencia`, `administracion`, `tecnico`. Los técnicos solo ven tickets asignados y solo editan evaluación y avance. Nada se borra desde el portal, salvo borradores de cotización sin número (las reglas lo limitan a eso).
+- Roles: `gerencia`, `administracion`, `tecnico`. Los técnicos solo ven tickets asignados y solo editan evaluación y avance. Gerencia y administración pueden eliminar cualquier cotización desde la lista, con confirmación (pedido del 01/12/2026); el número eliminado no se reutiliza. Nada más se borra desde el portal.
 - El portal no emite comprobantes electrónicos; solo registra los emitidos fuera.
 
 ## Reglas de trabajo

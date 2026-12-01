@@ -131,7 +131,8 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
  // Borradores: se pueden eliminar (con número, no).
  await page.getByRole("button",{name:"← Volver"}).click();
  const before=await page.locator(".cz-list tbody tr").count();
- assert.equal(await page.locator(".cz-list tbody tr").filter({hasText:"5001-"+yy}).getByRole("button",{name:"Eliminar"}).count(),0);
+ // También las que tienen número.
+ assert.equal(await page.locator(".cz-list tbody tr").filter({hasText:"5001-"+yy}).getByRole("button",{name:"Eliminar"}).count(),1);
  page.once("dialog",d=>d.accept());
  await page.locator(".cz-list tbody tr").filter({hasText:"Borrador"}).first().getByRole("button",{name:"Eliminar"}).click();
  assert.equal(await page.locator(".cz-list tbody tr").count(),before-1);
