@@ -18,7 +18,10 @@ function invNavigation() {
     nav = document.createElement("nav"); nav.className = "portal-nav"; nav.setAttribute("aria-label", "Secciones del portal");
     document.querySelector(".shell").prepend(nav);
   }
-  nav.innerHTML = `<strong>LEXSAN</strong><button ${!inv.active ? 'aria-current="page"' : ""} onclick="invGo(false)">Cotizaciones</button><button ${inv.active ? 'aria-current="page"' : ""} onclick="invGo(true)">Inventario</button>`;
+  const quoteIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l4 4v14H6V3h1Z"/><path d="M14 3v5h4M9 12h6M9 16h4"/></svg>';
+  const stockIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5ZM3 8v9l9 5 9-5V8M12 13v9M7.5 5.5l9 5"/></svg>';
+  const userName = LexSession.user?.name || "LEXSAN", role = {gerencia:"Gerencia",administracion:"Administración",tecnico:"Técnico"}[LexSession.user?.role] || "";
+  nav.innerHTML = `<div class="portal-brand"><img src="${czIcon}" alt=""><div><strong>LEXSAN</strong><span>RADIADORES</span></div></div><div class="portal-nav-label">ESPACIO DE TRABAJO</div><div class="portal-nav-links"><button aria-label="Cotizaciones" ${!inv.active ? 'aria-current="page"' : ""} onclick="invGo(false)">${quoteIcon}<span>Cotizaciones</span></button><button aria-label="Inventario" ${inv.active ? 'aria-current="page"' : ""} onclick="invGo(true)">${stockIcon}<span>Inventario</span></button></div><div class="portal-account"><span class="portal-avatar" aria-hidden="true">${esc(userName.trim().slice(0,1).toUpperCase())}</span><div><b>${esc(userName)}</b><small>${LexStore.mode === "local" ? "Vista de prueba" : esc(role)}</small></div></div>`;
 }
 function invGo(active) {
   if (inv.busy || inv.photoBusy) return;
