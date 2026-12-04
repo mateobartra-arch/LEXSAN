@@ -4,6 +4,16 @@ Cotizador de LEXSAN (Arequipa). Desde el 28/11/2026 el portal muestra **solo cot
 
 ## Stack
 
+### Inventario visual (04/12/2026)
+
+Por pedido del usuario, el portal ahora tiene dos secciones: **Cotizaciones** e **Inventario**. Se conserva el cotizador sobre la hoja. El inventario permite foto desde cámara/galería, título, código opcional autogenerado, marca, camión compatible y descripción; cantidades por zona y nivel, entradas y salidas con motivo, fecha y usuario. Un producto agotado conserva su ficha. Gerencia y administración editan; técnicos solo consultan. No reactivar otros módulos heredados.
+
+- `assets/js/inventario.js`, `assets/css/inventario.css`: interfaz y fotos; `assets/js/inventory-domain.js`: movimientos y ubicaciones.
+- Las fotos locales se guardan en IndexedDB. En producción van a Firebase Storage bajo `organizations/lexsan/inventory-photos/`; Firestore conserva la referencia. Las fotos no están incluidas en el respaldo JSON local.
+- Antes de publicar esta función se necesita desplegar **storage:rules** además de hosting, con la autorización habitual. Verificar cámara y subida real desde el celular antes del conteo; las pruebas locales no verifican el servicio de Storage de producción.
+- Prueba de interfaz: `node tests/inventario.cjs` con el servidor local y Edge. `npm test` incluye reglas de movimientos del inventario.
+- No hay descuento automático al cotizar: las entradas/salidas se registran explícitamente en Inventario. Las cantidades por ubicación y el total se guardan juntos, con el control de revisiones existente.
+
 - HTML, CSS y JavaScript sin framework. Scripts clásicos con funciones globales y manejadores `onclick` en línea; no es una SPA con módulos.
 - Firebase 12: Authentication (correo y contraseña), Firestore y Storage. Proyecto `lexsan-portal`.
 - esbuild empaqueta solo `firebase-adapter.js` y `client-file-reader.js`; el resto se copia tal cual a `dist/`.

@@ -1,6 +1,7 @@
 import { reserveWithRetry } from "./sequence-retry.mjs";
 /* Entity revisions prevent silent last-writer-wins overwrites. */
 import { initializeApp } from "firebase/app";
+import { getStorage, ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import {
   getAuth,
   setPersistence,
@@ -125,6 +126,16 @@ export async function createFirebaseAdapter(config) {
     }
   }
   return {
+    async uploadInventoryPhoto(blob) {
+      if (!user || !["gerencia", "administracion"].includes(user.role)) throw Error("Sin permiso para subir fotos.");
+      const filePath = prefix + "/inventory-photos/" + crypto.randomUUID() + ".jpg";
+      await uploadBytes(ref(getStorage(app), filePath), blob, { contentType: "image/jpeg" });
+      return filePath;
+    },
+    async inventoryPhotoURL(filePath) {
+      if (!user || !filePath.startsWith(prefix + "/inventory-photos/")) throw Error("Foto no válida.");
+      return getDownloadURL(ref(getStorage(app), filePath));
+    },
     async login(email, password) {
       const { user: account } = await signInWithEmailAndPassword(auth, email, password);
       return openSession(account);
