@@ -89,6 +89,7 @@ function czBlank(type) {
   };
 }
 function czUseClient(t, id) {
+  if (t.clientId === id) return;
   const profile = db.quoteLibrary?.profiles?.[id] || {}, type = czTypeOf(t);
   t.clientId = id;
   applyClientProfile(t, profile);
@@ -251,8 +252,8 @@ function czClientBlock(t, mode, type) {
     ? `<input class="ed" id="cz-ruc" list="cz-clients" inputmode="numeric" maxlength="11" size="12" placeholder="RUC o DNI (opcional)" value="${esc(c?.id || nc.id || "")}" oninput="czClientId(this.value)">`
     : `<span>${esc(c?.id || nc.id || "")}</span>`;
   const name = czWithIgv(type) && mode !== "pdf"
-    ? `<input class="ed ed-wide" id="cz-name" list="cz-names" placeholder="Empresa o cliente" value="${esc(c?.name || nc.name || "")}" oninput="czClientName(this.value)">`
-    : `<span>${esc(c?.name || nc.name || "")}</span>`;
+    ? `<input class="ed ed-wide" id="cz-name" list="cz-names" placeholder="Empresa o cliente" value="${esc(nc.name ?? c?.name ?? "")}" oninput="czClientName(this.value)">`
+    : `<span>${esc(nc.name ?? c?.name ?? "")}</span>`;
   return { ruc, name, lists: czWithIgv(type) && mode !== "pdf" ? `<datalist id="cz-clients">${db.clients.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("")}</datalist><datalist id="cz-names">${db.clients.map(x => `<option value="${esc(x.name)}"></option>`).join("")}</datalist>` : "" };
 }
 const czKV = (label, value) => `<div class="kv"><span class="k">${label}:</span><span class="v">${value}</span></div>`;
@@ -678,8 +679,8 @@ function czClientName(value) {
   const t = czCurrent(); if (!czEditable(t)) return;
   const found = db.clients.find(c => c.name.toLowerCase() === value.trim().toLowerCase());
   if (found) { czUseClient(t, found.id); t.quote.newClient = null; save(); czRender(); return; }
-  if (t.clientId) t.clientId = "";
-  t.quote.newClient = { ...(t.quote.newClient || {}), name: value.trim() }; save();
+  // La corrección del nombre pertenece a esta hoja: conserva el documento y la ficha original.
+  t.quote.newClient = { ...(t.quote.newClient || {}), ...(t.clientId ? { id: t.clientId } : {}), name: value.trim() }; save();
 }
 function czError(message) {
   const box = document.getElementById("cz-error"); if (box) box.textContent = message || "";
@@ -708,24 +709,31 @@ function czFilenameRefresh(force = false) {
 let czExporting = false;
 async function czPdf() {
   const t = czCurrent(); if (!t || czExporting) return;
+  czExporting = true;
+  let host;
+  const button = document.querySelector(".cz-pdf"); if (button) { button.disabled = true; button.textContent = "Generando PDF…"; }
+  try {
   czError("");
   // La carpeta se pide al inicio, mientras el clic en «Descargar PDF» sigue vigente.
   const folder = await czFolderReady(czTypeOf(t));
   if (czEditable(t)) {
+    if (!(t.quote.newClient?.name ?? db.clients.find(c => c.id === t.clientId)?.name ?? "").trim()) return czError("Completa el nombre del cliente en ATENCION.");
+    const lines = t.quote.lines.filter(l => String(l.desc).trim() || Number(l.price));
+    if (!lines.length) return czError("Agrega al menos una fila con descripción y precio.");
+    if (lines.some(l => !String(l.desc).trim() || !Number.isFinite(Number(l.qty)) || !(Number(l.qty) > 0) || !Number.isFinite(Number(l.price)) || Number(l.price) < 0)) return czError("Cada fila necesita descripción, cantidad mayor que cero y precio válido no negativo.");
+    const v = calc(t);
+    if ((t.quote.discount || 0) > v.sum + (v.overhead || 0)) return czError("El descuento no puede superar el subtotal.");
     if (!t.clientId) {
       const n = t.quote.newClient || {};
       if (!(n.name || "").trim()) return czError("Completa el nombre del cliente en ATENCION.");
       if (n.id && !/^(\d{8}|\d{11})$/.test(n.id)) return czError("El RUC debe tener 11 dígitos o el DNI 8. También puedes dejar ese campo vacío.");
       if (n.id) {
       const c = { id: n.id, type: n.id.length === 11 ? "ruc" : "dni", name: n.name.trim().toUpperCase(), contact: t.quote.customer?.contact || "", phone: t.quote.customer?.phone || "" };
-      db.clients.push(c); const keep = structuredClone(t.quote.customer || {}); czUseClient(t, c.id); t.quote.customer = keep; t.quote.newClient = null;
+      // Registrar un cliente nuevo no debe reaplicar valores sobre la hoja ya editada.
+      db.clients.push(c); t.clientId = c.id; t.quote.newClient = null;
       }
     }
-    t.quote.lines = t.quote.lines.filter(l => String(l.desc).trim() || Number(l.price));
-    if (!t.quote.lines.length) { czRender(); return czError("Agrega al menos una fila con descripción y precio."); }
-    if (t.quote.lines.some(l => !String(l.desc).trim() || !(Number(l.qty) > 0))) { czRender(); return czError("Cada fila necesita descripción y cantidad mayor que cero."); }
-    const v = calc(t);
-    if ((t.quote.discount || 0) > v.sum + (v.overhead || 0)) return czError("El descuento no puede superar el subtotal.");
+    t.quote.lines = lines;
     if (!t.equipment.trim()) t.equipment = czTypeOf(t) === "venta"
       ? "VENTA DE " + t.quote.lines[0].desc.trim().toUpperCase().replace(/^VENTA DE /, "") + (t.vehicle?.brand ? " PARA " + t.vehicle.brand.toUpperCase() : "")
       : t.quote.lines[0].desc;
@@ -733,17 +741,13 @@ async function czPdf() {
     try { await ensureQuoteNumber(t); } catch { return czError("No se pudo asignar el número de cotización. Revisa tu conexión."); }
     if (!save()) return czError("No se pudo guardar la cotización.");
     try { await LexStore.flush?.(); } catch (e) { return czError("No se pudo guardar: " + e.message); }
-    event(t, "PDF descargado " + t.quote.number);
-    save();
     czRender();
   }
-  czExporting = true;
-  const button = document.querySelector(".cz-pdf"); if (button) { button.disabled = true; button.textContent = "Generando PDF…"; }
-  const host = document.createElement("div");
+  const activeButton = document.querySelector(".cz-pdf"); if (activeButton) { activeButton.disabled = true; activeButton.textContent = "Generando PDF…"; }
+  host = document.createElement("div");
   host.className = "cz-export";
   host.innerHTML = czSheets(t, "pdf");
   document.body.appendChild(host);
-  try {
     await Promise.all([...host.querySelectorAll("img")].map(img => img.complete ? null : new Promise(r => { img.onload = img.onerror = r; })));
     const { exportSheets } = await import(new URL("assets/js/pdf-export.js", document.baseURI).href);
     const name = czFilename(t), blob = await exportSheets([...host.querySelectorAll(".sheet")], name, { blob: true });
@@ -751,10 +755,15 @@ async function czPdf() {
     if (saved === "cancel") toast("No se guardó: ya existía un PDF con ese nombre.");
     else if (saved) toast("PDF guardado en la carpeta «" + folder.name + "».");
     else { pdfDownload(blob, name); toast("PDF descargado. Revisa tu carpeta Descargas."); }
+    if (saved !== "cancel" && czEditable(t)) {
+      event(t, (saved ? "PDF guardado en carpeta " : "Descarga de PDF iniciada ") + t.quote.number);
+      if (!save()) { czError("El PDF se generó, pero no se pudo guardar su registro de descarga."); return; }
+      try { await LexStore.flush?.(); } catch (e) { czError("El PDF se generó, pero su registro no se sincronizó: " + e.message); }
+    }
   } catch (e) {
     console.error(e); czError("No se pudo crear el PDF: " + (e.message || e));
   } finally {
-    host.remove(); czExporting = false;
+    host?.remove(); czExporting = false;
     const b = document.querySelector(".cz-pdf"); if (b) { b.disabled = false; b.textContent = "↓ Descargar PDF"; }
   }
 }
