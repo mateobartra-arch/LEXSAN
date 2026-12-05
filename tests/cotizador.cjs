@@ -94,7 +94,12 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
  assert.equal(await sheet(1).locator("img:not(.lh-logo img)").count(),0);
  await sheet(1).locator(".cz-tplbar select").selectOption("lx-rad-rep");
  assert.match(await sheet(1).locator(".sh-item input").first().inputValue(),/EVALUACIÓN, MANTENIMIENTO Y REPARACIÓN DE RADIADOR DE H2O/);
+ // La primera descarga registra al cliente sin cambiar cuentas ni condiciones editadas.
+ await page.evaluate(()=>{const t=czCurrent();t.quote.bankAccounts=[{holder:"CUENTA ELEGIDA",bank:"BBVA",currency:"Soles",account:"999-999",cci:"CCI EDITADA"}];t.quote.conditions.payment="Condición personalizada";czRender();});
  assert.match(await download("cz-general.pdf"),/^COTIZACION Nº950-.* - TRANSPORTES PRUEBA NUEVA\.pdf$/);
+ assert.equal(await page.evaluate(()=>czCurrent().quote.bankAccounts[0].account),"999-999");
+ assert.equal(await page.evaluate(()=>czCurrent().quote.conditions.payment),"Condición personalizada");
+ assert.match(await page.evaluate(()=>czSheets(czCurrent(),"pdf")),/999-999/);
  assert.equal(await page.evaluate(()=>db.clients.some(c=>c.id==="20888888881")),true);
 
  // 4) Venta: una sola hoja, con nota, garantía y cuentas; el precio sale del historial de la S.A.C.

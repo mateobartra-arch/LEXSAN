@@ -89,6 +89,7 @@ function czBlank(type) {
   };
 }
 function czUseClient(t, id) {
+  if (t.clientId === id) return;
   const profile = db.quoteLibrary?.profiles?.[id] || {}, type = czTypeOf(t);
   t.clientId = id;
   applyClientProfile(t, profile);
@@ -718,7 +719,8 @@ async function czPdf() {
       if (n.id && !/^(\d{8}|\d{11})$/.test(n.id)) return czError("El RUC debe tener 11 dígitos o el DNI 8. También puedes dejar ese campo vacío.");
       if (n.id) {
       const c = { id: n.id, type: n.id.length === 11 ? "ruc" : "dni", name: n.name.trim().toUpperCase(), contact: t.quote.customer?.contact || "", phone: t.quote.customer?.phone || "" };
-      db.clients.push(c); const keep = structuredClone(t.quote.customer || {}); czUseClient(t, c.id); t.quote.customer = keep; t.quote.newClient = null;
+      // Registrar un cliente nuevo no debe reaplicar valores sobre la hoja ya editada.
+      db.clients.push(c); t.clientId = c.id; t.quote.newClient = null;
       }
     }
     t.quote.lines = t.quote.lines.filter(l => String(l.desc).trim() || Number(l.price));

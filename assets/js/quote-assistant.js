@@ -68,7 +68,7 @@ function applyClientProfile(t, profile) {
   // El cliente aún no está asignado al expediente: el emisor sale del perfil recibido.
   const issuers = quoteIssuers(), issuer = issuers.find(x => x.id === profile.issuer) || issuers[0];
   const accounts = defaultBankAccounts(issuer.id);
-  if (accounts.length && !t.quote.seller?.bank) t.quote.bankAccounts = accounts;
+  if (t.quote.bankAccounts === undefined && !t.quote.seller?.bank) t.quote.bankAccounts = accounts;
 }
 /* Cuentas bancarias: el catálogo guarda todas las opciones; cada cotización
    imprime solo las marcadas. Vienen marcadas las que tienen `preselect`; si
@@ -96,7 +96,8 @@ function toggleQuoteBank(index, on) {
   if (on) keys.add(bankKey(chosen)); else keys.delete(bankKey(chosen));
   if (keys.size > bankLimit) return toast("Máximo " + bankLimit + " cuentas por cotización.");
   const manual = current.filter(a => !library.some(b => bankKey(b) === bankKey(a)) && keys.has(bankKey(a)));
-  t.quote.bankAccounts = [...library.filter(b => keys.has(bankKey(b))).map(bankSnapshot), ...manual];
+  t.quote.bankAccounts = [...library.filter(b => keys.has(bankKey(b))).map(b =>
+    bankSnapshot(current.find(a => bankKey(a) === bankKey(b)) || b)), ...manual];
   save(); renderTicketModal();
 }
 function prepareQuoteDefaults(t) {
