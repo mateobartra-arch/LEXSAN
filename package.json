@@ -5,7 +5,8 @@
   "scripts": {
     "build": "node scripts/build.cjs",
     "dev": "node scripts/build.cjs --local && node scripts/serve.cjs",
-    "test": "node --test tests/domain.test.cjs tests/inventory.test.cjs",
+    "test": "node --test tests/domain.test.cjs tests/inventory.test.cjs tests/store.test.cjs",
+    "test:portal": "node tests/cuentas-cotizacion.cjs && node tests/auditoria.cjs && node tests/cotizador.cjs && node tests/inventario.cjs",
     "test:e2e": "node tests/flow.cjs",
     "test:rules": "firebase emulators:exec --only firestore --project demo-lexsan \"node --test tests/rules.test.cjs\"",
     "test:regression": "node tests/regression.cjs"
