@@ -176,6 +176,23 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
  assert.equal(typical,"Compresora:1,Técnico especializado primero:8");
  assert.equal(await page.locator("#cz-t-sum").innerText(),"165.00");
  await page.screenshot({path:"test-results/cz-hoja.png",fullPage:true});
+ // General y venta: nombre suficiente, sin inventar documento ni ficha de cliente.
+ await page.evaluate(()=>{window.showDirectoryPicker=undefined;czBack();});
+ for (const type of ["general","venta"]) {
+   await page.evaluate(type=>czNew(type),type);
+   await page.locator("#cz-name").fill("Cliente sin documento " + type);
+   await sheet(0).getByPlaceholder("Descripción del trabajo o producto").first().fill("Radiador de prueba");
+   await sheet(0).locator(".sh-items input.ed-r").first().fill("100");
+   assert.equal(await page.locator("#cz-ruc").inputValue(),"");
+   const count=await page.evaluate(()=>db.clients.length);
+   assert.match(await download("cz-sin-documento-"+type+".pdf"),new RegExp("Cliente sin documento " + type));
+   assert.equal(await page.evaluate(()=>db.clients.length),count);
+   assert.equal(await page.evaluate(()=>czClientBlock(czCurrent(),"pdf",czTypeOf(czCurrent())).ruc),"<span></span>");
+   await page.getByRole("button",{name:"← Volver"}).click();
+   assert.equal(await page.locator(".cz-list tbody tr").filter({hasText:"Cliente sin documento "+type}).count(),1);
+ }
+ await page.reload();
+ assert.equal(await page.locator(".cz-list tbody tr").filter({hasText:"Cliente sin documento general"}).count(),1);
  assert.deepEqual(errors,[]);
  await browser.close();console.log("PASS: hoja editable general, venta, Raciemsa y Supermix; servicio automático, contactos, pestañas, borradores, carpeta y PDF.");
 })().catch(e=>{console.error(e);process.exit(1)});
