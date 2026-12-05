@@ -27,6 +27,15 @@
 .cz-empty { padding: 24px; color: var(--muted); margin: 0; }
 
 /* ---------- Barra de la hoja ---------- */
+.cz-download-options { display: flex; flex-wrap: wrap; gap: 16px; padding: 16px; margin: 12px 0; background: white; border: 1px solid #e4e7ec; border-radius: 12px; }
+.cz-download-options label { display: grid; gap: 6px; flex: 1 1 360px; min-width: 0; font-size: 14px; color: #475467; }
+.cz-download-options input { width: 100%; min-width: 0; font-size: 14px; }
+.cz-destination { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 14px; }
+.cz-destination span { overflow-wrap: anywhere; }
+.cz-destination small { color: #667085; }
+.cz-tax-preview { display: flex; flex-wrap: wrap; gap: 12px 24px; padding: 12px 16px; background: #edf4fa; border: 1px solid #cbddeb; border-radius: 10px; font-size: 14px; color: #254b68; }
+.cz-tax-preview > span:first-child { flex: 1 1 240px; }
+@media print { .cz-download-options, .cz-tax-preview { display: none !important; } }
 .cz-only .content:has(.cz-edit) { max-width: 1000px; }
 .cz-bar { position: sticky; top: 0; z-index: 5; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; background: var(--bg); padding: 10px 0 12px; }
 .cz-bar > b { font-size: 1.1rem; }
