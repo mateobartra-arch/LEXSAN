@@ -155,7 +155,7 @@ function czCopy(id) {
   for (const key of ["clientId", "equipment", "serial"]) t[key] = source[key];
   t.vehicle = structuredClone(source.vehicle || { brand: "", model: "" });
   Object.assign(t.quote, { ...structuredClone(source.quote), number: "", version: 1, czType: type, date: iso() });
-  for (const key of ["issuerName", "issuerRuc", "numberClientId", "nextNumber", "templateIds"]) delete t.quote[key];
+  for (const key of ["issuerName", "issuerRuc", "numberClientId", "nextNumber", "templateIds", "pdfFilename"]) delete t.quote[key];
   t.copiedFrom = source.id;
   czStart(t, "Copia de la cotización " + (source.quote.number || cid(source.id)));
   toast("Copia lista. Cambia lo necesario; tendrá un número nuevo.");
@@ -475,7 +475,9 @@ function czEditor(t) {
   return `<section class="cz-edit quote-workspace">
     <div class="cz-bar"><button class="button ghost cz-back" onclick="czBack()">← Volver</button><div class="cz-bar-title"><b>${esc(czTypes[czTypeOf(t)].title)}</b>${t.quote.number ? `<span class="cz-no">N.º ${esc(t.quote.number)}</span>` : '<span class="cz-draft">Borrador</span>'}</div>
       <span class="cz-hint">${locked ? "Cotización aprobada: solo lectura. Usa «Copiar» en la lista para hacer otra." : "Escribe en los recuadros amarillos. El amarillo no sale en el PDF."}</span>
-      <span id="cz-error" role="alert"></span>${czCanFolders() ? `<button class="button ghost sm cz-folder" onclick="czPickFolder()" title="Carpeta donde se guarda el PDF de este tipo">📁 <span id="cz-folder-name">Carpeta</span></button>` : ""}${locked ? "" : `<button class="button cz-pdf" onclick="czPdf()">↓ Descargar PDF</button>`}</div>
+      <span id="cz-error" role="alert"></span>${locked ? "" : `<button class="button cz-pdf" onclick="czPdf()">↓ Descargar PDF</button>`}</div>
+    <div class="cz-download-options no-pdf"><label>Nombre del archivo PDF<input id="cz-filename" value="${esc(czFilename(t))}" oninput="czSetFilename(this.value)" onblur="czFilenameRefresh(true)" ${locked ? "readonly" : ""}></label><div class="cz-destination"><span>Carpeta: <b id="cz-folder-name">Descargas</b></span>${czCanFolders() ? '<button class="button outline sm" onclick="czPickFolder()">Cambiar carpeta</button>' : '<small>El navegador gestiona dónde guardar la descarga.</small>'}</div></div>
+    ${czTypeOf(t) === "raciemsa" ? `<div class="cz-tax-preview no-pdf"><span>Referencia interna · no aparece en el PDF</span><span>IGV (18 %): <b id="cz-preview-igv">${czMoney(calc(t).igv)}</b></span><span>Total con IGV: <b id="cz-preview-total">${czMoney(calc(t).gross)}</b></span></div>` : ""}
     <div class="cz-paper ${locked ? "is-locked" : ""}">${czSheets(t, locked ? "pdf" : "edit")}</div>
   </section>`;
 }
@@ -536,6 +538,7 @@ function czRefresh() {
   czGroups.forEach((g, gi) => set("cz-g-" + gi, czNum(t.quote.lines.filter(l => (l.costGroup || "Materiales") === g).reduce((s, l) => s + round(l.qty * l.price), 0))));
   set("cz-t-sum", f(v.sum)); set("cz-t-base", f(v.base)); set("cz-t-igv", f(v.igv)); set("cz-t-gross", f(v.gross));
   set("cz-t-over", czNum(v.overhead)); set("cz-t-price", czNum(v.base));
+  set("cz-preview-igv", czMoney(v.igv)); set("cz-preview-total", czMoney(v.gross));
 }
 /* ---------- Ayudas para cotizar rápido ---------- */
 /* Total redondo (general): se escribe el total con IGV y se ajusta el precio de la última fila. */
@@ -685,7 +688,20 @@ function czError(message) {
 /* ---------- PDF ---------- */
 function czFilename(t) {
   const clean = s => String(s || "").normalize("NFC").replace(/[<>:"/\\|?*\x00-\x1f]/g, " ").replace(/\s+/g, " ").trim();
-  return (clean("COTIZACION Nº" + t.quote.number + " " + (t.equipment || "") + (t.serial ? " " + t.serial : "")).slice(0, 150) + " - " + clean(client(t.clientId).name).slice(0, 60)).replace(/[. ]+$/, "") + ".pdf";
+  const custom = clean(t.quote.pdfFilename).replace(/(?:\.pdf)+$/i, "").replace(/[. ]+$/, "").slice(0, 210);
+  if (custom) return (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(custom) ? "Cotización " : "") + custom + ".pdf";
+  const engineer = czTypeOf(t) === "raciemsa" ? clean(t.quote.customer?.contact) : "";
+  const equipment = t.equipment || (czTypeOf(t) === "venta" ? "VENTA DE " + String(t.quote.lines[0]?.desc || "").replace(/^VENTA DE /i, "").toUpperCase() + (t.vehicle?.brand ? " PARA " + t.vehicle.brand.toUpperCase() : "") : t.quote.lines[0]?.desc) || "";
+  return (clean("COTIZACION Nº" + (t.quote.number || czNextLabel(t)) + " " + equipment + (t.serial ? " " + t.serial : "")).slice(0, 120) + " - " + clean(t.quote.newClient?.name || client(t.clientId).name).slice(0, 50) + (engineer ? " - " + engineer.slice(0, 50) : "")).replace(/[. ]+$/, "") + ".pdf";
+}
+function czSetFilename(value) {
+  const t = czCurrent(); if (!czEditable(t)) return;
+  if (value.trim()) t.quote.pdfFilename = value; else delete t.quote.pdfFilename;
+  save();
+}
+function czFilenameRefresh(force = false) {
+  const t = czCurrent(), field = document.getElementById("cz-filename");
+  if (t && field && (force || document.activeElement !== field)) field.value = czFilename(t);
 }
 let czExporting = false;
 async function czPdf() {
@@ -739,8 +755,8 @@ async function czPdf() {
 }
 
 /* ---------- Carpeta de cada tipo (Chrome y Edge) ----------
-   El navegador no deja escribir una ruta: la carpeta se elige una vez con la ventana de
-   Windows y se recuerda en este navegador. Sin carpeta, el PDF va a Descargas. */
+   La carpeta se elige con la ventana de Windows y se recuerda por tipo en este navegador.
+   «Cambiar carpeta» permite reemplazarla en cualquier momento. Sin carpeta, va a Descargas. */
 const czFolders = {};
 const czCanFolders = () => typeof window.showDirectoryPicker === "function";
 function czFolderDb() {
@@ -802,7 +818,7 @@ async function czWriteFile(folder, name, blob) {
 async function czFolderLabel() {
   const t = czCurrent(), label = document.getElementById("cz-folder-name"); if (!t || !label) return;
   const handle = await czFolderGet(czTypeOf(t));
-  label.textContent = handle ? handle.name : "Elegir carpeta";
+  label.textContent = handle ? handle.name : "Descargas";
 }
 
 /* ---------- Pintado ---------- */
@@ -835,7 +851,7 @@ document.addEventListener("paste", e => {
 });
 /* Todo el portal se reduce a esta pantalla. */
 const czSaveBase = save;
-save = function () { cz.fresh = null; return czSaveBase.apply(this, arguments); };
+save = function () { cz.fresh = null; const result = czSaveBase.apply(this, arguments); czFilenameRefresh(); return result; };
 // Una sincronización no redibuja la hoja mientras alguien escribe en ella.
 render = function () { if (cz.view === "edit" && document.activeElement?.closest?.(".cz-paper")) return; czRender(); };
 go = function () { cz.view = "home"; cz.id = null; modal = null; czRender(); };

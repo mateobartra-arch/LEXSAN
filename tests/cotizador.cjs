@@ -42,6 +42,10 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
  await sheet(0).locator(".sh-totals input").fill("10");
  assert.equal(await page.locator("#cz-t-base").innerText(),"S/ 543.00");
  assert.equal(await page.locator("#cz-t-igv").count(),0);
+ assert.equal(await page.locator("#cz-preview-igv").innerText(),"S/ 97.74");
+ assert.equal(await page.locator("#cz-preview-total").innerText(),"S/ 640.74");
+ assert.match(await page.locator("#cz-filename").inputValue(),/Ing\. Segundo Prueba\.pdf$/);
+ assert.equal(await page.evaluate(()=>/cz-tax-preview|cz-preview-total|Referencia interna/.test(czSheets(czCurrent(),"pdf"))),false);
  // La segunda hoja se llenó sola con el servicio de radiador e intercooler (lista de la asesora).
  assert.match(await sheet(1).locator(".sh-item input").first().inputValue(),/REPARACIÓN DE RADIADOR DE H2O E INTERCOOLER/);
  assert.ok((await sheet(1).locator(".sh-list li").count())>8);
@@ -50,7 +54,7 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
  await sheet(1).locator(".cz-findings label").filter({hasText:"fugas en panal"}).locator("input").check();
  assert.match(await sheet(1).locator(".sh-notes").innerText(),/El intercooler presenta fugas en panal/);
  assert.equal(await sheet(0).locator(".sh-items tbody tr").first().locator("input").nth(1).inputValue(),"R-777");
- assert.match(await download("cz-raciemsa.pdf"),new RegExp("^COTIZACION Nº5001-"+yy+" .* - CLIENTE PRUEBA RACIEMSA\\.pdf$"));
+ assert.match(await download("cz-raciemsa.pdf"),new RegExp("^COTIZACION Nº5001-"+yy+" .* - CLIENTE PRUEBA RACIEMSA - Ing\\. Segundo Prueba\\.pdf$"));
 
  // 2) Supermix: desglose con conceptos del catálogo, 16 %, precio total sin IGV.
  await page.getByRole("button",{name:"← Volver"}).click();
@@ -149,6 +153,24 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
  assert.match(await page.evaluate(()=>window.__saved[0][0]),new RegExp("^COTIZACION Nº5003-"+yy));
  assert.ok(await page.evaluate(()=>window.__saved[0][1])>10000);
  assert.equal(await page.locator("#cz-folder-name").innerText(),"Raciemsa-PRUEBA");
+ // Una carpeta recordada se puede reemplazar, y se usa el nombre editado.
+ await page.evaluate(()=>{window.showDirectoryPicker=async()=>({name:"Otra carpeta",queryPermission:async()=>"granted",requestPermission:async()=>"granted",getFileHandle:async(n,o)=>{if(!o?.create)throw new DOMException("no","NotFoundError");return{createWritable:async()=>({write:async b=>window.__saved.push([n,b.size,"Otra carpeta"]),close:async()=>{}})};}});});
+ await page.getByRole("button",{name:"Cambiar carpeta",exact:true}).click();
+ assert.equal(await page.locator("#cz-folder-name").innerText(),"Otra carpeta");
+ await page.locator("#cz-filename").fill("Cotización personalizada.pdf");
+ await page.locator("#cz-filename").blur();
+ await page.getByRole("button",{name:"↓ Descargar PDF"}).click();
+ await page.waitForFunction(()=>window.__saved.length===2,null,{timeout:60000});
+ assert.equal(await page.evaluate(()=>window.__saved[1][0]),"Cotización personalizada.pdf");
+ assert.equal(await page.evaluate(()=>window.__saved[1][2]),"Otra carpeta");
+ // Cancelar el selector conserva la carpeta anterior.
+ await page.evaluate(()=>{window.showDirectoryPicker=async()=>{throw new DOMException("cancelado","AbortError")};});
+ await page.getByRole("button",{name:"Cambiar carpeta",exact:true}).click();
+ assert.equal(await page.locator("#cz-folder-name").innerText(),"Otra carpeta");
+ // Solo Raciemsa incluye contacto automático; todos los formatos aceptan nombre manual.
+ assert.equal(await page.evaluate(()=>{const t=structuredClone(czCurrent());delete t.quote.pdfFilename;t.quote.czType="general";return czFilename(t).includes("Segundo Prueba")}),false);
+ await page.screenshot({path:"test-results/cz-descarga.png",fullPage:false});
+ assert.equal(await page.evaluate(()=>{const id=czCurrent().id;czCopy(id);return !!czCurrent().quote.pdfFilename}),false);
  // Supermix nueva arranca con el juego típico del catálogo.
  const typical=await page.evaluate(()=>{db.quoteLibrary.costSets=[{id:"rad",label:"Radiador",default:true,items:[{group:"Equipos utilizados",desc:"Compresora",unit:"hora",qty:1,price:15},{group:"Mano de obra",desc:"Técnico especializado primero",unit:"hora",qty:8,price:18.75}]}];czBack();czNew("supermix");return czCurrent().quote.lines.map(l=>l.desc+":"+l.qty).join(",");});
  assert.equal(typical,"Compresora:1,Técnico especializado primero:8");
