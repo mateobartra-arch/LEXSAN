@@ -252,8 +252,8 @@ function czClientBlock(t, mode, type) {
     ? `<input class="ed" id="cz-ruc" list="cz-clients" inputmode="numeric" maxlength="11" size="12" placeholder="RUC o DNI (opcional)" value="${esc(c?.id || nc.id || "")}" oninput="czClientId(this.value)">`
     : `<span>${esc(c?.id || nc.id || "")}</span>`;
   const name = czWithIgv(type) && mode !== "pdf"
-    ? `<input class="ed ed-wide" id="cz-name" list="cz-names" placeholder="Empresa o cliente" value="${esc(c?.name || nc.name || "")}" oninput="czClientName(this.value)">`
-    : `<span>${esc(c?.name || nc.name || "")}</span>`;
+    ? `<input class="ed ed-wide" id="cz-name" list="cz-names" placeholder="Empresa o cliente" value="${esc(nc.name ?? c?.name ?? "")}" oninput="czClientName(this.value)">`
+    : `<span>${esc(nc.name ?? c?.name ?? "")}</span>`;
   return { ruc, name, lists: czWithIgv(type) && mode !== "pdf" ? `<datalist id="cz-clients">${db.clients.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("")}</datalist><datalist id="cz-names">${db.clients.map(x => `<option value="${esc(x.name)}"></option>`).join("")}</datalist>` : "" };
 }
 const czKV = (label, value) => `<div class="kv"><span class="k">${label}:</span><span class="v">${value}</span></div>`;
@@ -679,8 +679,8 @@ function czClientName(value) {
   const t = czCurrent(); if (!czEditable(t)) return;
   const found = db.clients.find(c => c.name.toLowerCase() === value.trim().toLowerCase());
   if (found) { czUseClient(t, found.id); t.quote.newClient = null; save(); czRender(); return; }
-  if (t.clientId) t.clientId = "";
-  t.quote.newClient = { ...(t.quote.newClient || {}), name: value.trim() }; save();
+  // La corrección del nombre pertenece a esta hoja: conserva el documento y la ficha original.
+  t.quote.newClient = { ...(t.quote.newClient || {}), ...(t.clientId ? { id: t.clientId } : {}), name: value.trim() }; save();
 }
 function czError(message) {
   const box = document.getElementById("cz-error"); if (box) box.textContent = message || "";
@@ -717,6 +717,7 @@ async function czPdf() {
   // La carpeta se pide al inicio, mientras el clic en «Descargar PDF» sigue vigente.
   const folder = await czFolderReady(czTypeOf(t));
   if (czEditable(t)) {
+    if (!(t.quote.newClient?.name ?? db.clients.find(c => c.id === t.clientId)?.name ?? "").trim()) return czError("Completa el nombre del cliente en ATENCION.");
     const lines = t.quote.lines.filter(l => String(l.desc).trim() || Number(l.price));
     if (!lines.length) return czError("Agrega al menos una fila con descripción y precio.");
     if (lines.some(l => !String(l.desc).trim() || !Number.isFinite(Number(l.qty)) || !(Number(l.qty) > 0) || !Number.isFinite(Number(l.price)) || Number(l.price) < 0)) return czError("Cada fila necesita descripción, cantidad mayor que cero y precio válido no negativo.");
