@@ -14,7 +14,10 @@ const czTypes = {
 // General y venta son la misma familia (S.A.C., con IGV): comparten historial y precios.
 const czFamily = type => (type === "venta" ? "general" : type);
 const czWithIgv = type => type === "general" || type === "venta";
-const czClientLabel = t => t.quote.newClient?.name || client(t.clientId).name;
+// En la hoja, ATENCION es la empresa y CLIENTE la persona. Ninguno es obligatorio.
+const czCompany = t => String(t.quote?.newClient?.name ?? db.clients.find(c => c.id === t.clientId)?.name ?? "").trim();
+const czPerson = t => String(t.quote?.customer?.contact || "").trim().replace(/^ing\.?$/i, "");
+const czClientLabel = t => czCompany(t) || czPerson(t) || "Sin nombre";
 const czIcons = {
   general: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg>',
   supermix: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17h2l1-6h9l2 6h4"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/><path d="M9 11l2-5h4l2 5"/></svg>',
@@ -693,9 +696,10 @@ function czFilename(t) {
   const clean = s => String(s || "").normalize("NFC").replace(/[<>:"/\\|?*\x00-\x1f]/g, " ").replace(/\s+/g, " ").trim();
   const custom = clean(t.quote.pdfFilename).replace(/(?:\.pdf)+$/i, "").replace(/[. ]+$/, "").slice(0, 210);
   if (custom) return (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(custom) ? "Cotización " : "") + custom + ".pdf";
-  const engineer = czTypeOf(t) === "raciemsa" ? clean(t.quote.customer?.contact) : "";
+  const company = clean(czCompany(t)), person = clean(czPerson(t));
+  const names = [company, person.toLowerCase() === company.toLowerCase() ? "" : person].filter(Boolean).map(x => " - " + x.slice(0, 50).trim()).join("");
   const equipment = t.equipment || (czTypeOf(t) === "venta" ? "VENTA DE " + String(t.quote.lines[0]?.desc || "").replace(/^VENTA DE /i, "").toUpperCase() + (t.vehicle?.brand ? " PARA " + t.vehicle.brand.toUpperCase() : "") : t.quote.lines[0]?.desc) || "";
-  return (clean("COTIZACION Nº" + (t.quote.number || czNextLabel(t)) + " " + equipment + (t.serial ? " " + t.serial : "")).slice(0, 120) + " - " + clean(t.quote.newClient?.name || czClientLabel(t)).slice(0, 50) + (engineer ? " - " + engineer.slice(0, 50) : "")).replace(/[. ]+$/, "") + ".pdf";
+  return (clean("COTIZACION Nº" + (t.quote.number || czNextLabel(t)) + " " + equipment + (t.serial ? " " + t.serial : "")).slice(0, 120) + names).replace(/[. ]+$/, "") + ".pdf";
 }
 function czSetFilename(value) {
   const t = czCurrent(); if (!czEditable(t)) return;
@@ -717,7 +721,6 @@ async function czPdf() {
   // La carpeta se pide al inicio, mientras el clic en «Descargar PDF» sigue vigente.
   const folder = await czFolderReady(czTypeOf(t));
   if (czEditable(t)) {
-    if (!(t.quote.newClient?.name ?? db.clients.find(c => c.id === t.clientId)?.name ?? "").trim()) return czError("Completa el nombre del cliente en ATENCION.");
     const lines = t.quote.lines.filter(l => String(l.desc).trim() || Number(l.price));
     if (!lines.length) return czError("Agrega al menos una fila con descripción y precio.");
     if (lines.some(l => !String(l.desc).trim() || !Number.isFinite(Number(l.qty)) || !(Number(l.qty) > 0) || !Number.isFinite(Number(l.price)) || Number(l.price) < 0)) return czError("Cada fila necesita descripción, cantidad mayor que cero y precio válido no negativo.");
@@ -725,9 +728,9 @@ async function czPdf() {
     if ((t.quote.discount || 0) > v.sum + (v.overhead || 0)) return czError("El descuento no puede superar el subtotal.");
     if (!t.clientId) {
       const n = t.quote.newClient || {};
-      if (!(n.name || "").trim()) return czError("Completa el nombre del cliente en ATENCION.");
       if (n.id && !/^(\d{8}|\d{11})$/.test(n.id)) return czError("El RUC debe tener 11 dígitos o el DNI 8. También puedes dejar ese campo vacío.");
-      if (n.id) {
+      // Sin nombre no se crea la ficha: el documento queda solo en esta hoja.
+      if (n.id && (n.name || "").trim()) {
       const c = { id: n.id, type: n.id.length === 11 ? "ruc" : "dni", name: n.name.trim().toUpperCase(), contact: t.quote.customer?.contact || "", phone: t.quote.customer?.phone || "" };
       // Registrar un cliente nuevo no debe reaplicar valores sobre la hoja ya editada.
       db.clients.push(c); t.clientId = c.id; t.quote.newClient = null;

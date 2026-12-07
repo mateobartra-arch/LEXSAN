@@ -172,8 +172,8 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
  await page.evaluate(()=>{window.showDirectoryPicker=async()=>{throw new DOMException("cancelado","AbortError")};});
  await page.getByRole("button",{name:"Cambiar carpeta",exact:true}).click();
  assert.equal(await page.locator("#cz-folder-name").innerText(),"Otra carpeta");
- // Solo Raciemsa incluye contacto automático; todos los formatos aceptan nombre manual.
- assert.equal(await page.evaluate(()=>{const t=structuredClone(czCurrent());delete t.quote.pdfFilename;t.quote.czType="general";return czFilename(t).includes("Segundo Prueba")}),false);
+ // Todos los tipos llevan empresa y persona en el archivo.
+ assert.equal(await page.evaluate(()=>{const t=structuredClone(czCurrent());delete t.quote.pdfFilename;t.quote.czType="general";return / - CLIENTE PRUEBA RACIEMSA - Ing\. Segundo Prueba\.pdf$/.test(czFilename(t))}),true);
  await page.screenshot({path:"test-results/cz-descarga.png",fullPage:false});
  assert.equal(await page.evaluate(()=>{const id=czCurrent().id;czCopy(id);return !!czCurrent().quote.pdfFilename}),false);
  // Supermix nueva arranca con el juego típico del catálogo.
@@ -195,6 +195,20 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
    assert.equal(await page.evaluate(()=>czClientBlock(czCurrent(),"pdf",czTypeOf(czCurrent())).ruc),"<span></span>");
    await page.getByRole("button",{name:"← Volver"}).click();
    assert.equal(await page.locator(".cz-list tbody tr").filter({hasText:"Cliente sin documento "+type}).count(),1);
+ }
+ // Sin empresa: basta la persona, o ningún nombre. Con RUC pero sin nombre no se crea una ficha.
+ for (const [person,ruc,end] of [["Juan Prueba","","RADIADOR DE PRUEBA - Juan Prueba\.pdf$"],["","","RADIADOR DE PRUEBA\.pdf$"],["","20777777771","RADIADOR DE PRUEBA\.pdf$"]]) {
+   await page.evaluate(()=>czNew("general"));
+   if(person) await page.locator("#cz-contact").fill(person);
+   if(ruc) await page.locator("#cz-ruc").fill(ruc);
+   await sheet(0).getByPlaceholder("Descripción del trabajo o producto").first().fill("RADIADOR DE PRUEBA");
+   await sheet(0).locator(".sh-items input.ed-r").first().fill("100");
+   const count=await page.evaluate(()=>db.clients.length);
+   assert.match(await download("cz-sin-empresa.pdf"),new RegExp(end));
+   assert.equal(await page.evaluate(()=>db.clients.length),count);
+   assert.equal(await page.locator("#cz-ruc").inputValue(),ruc);
+   await page.getByRole("button",{name:"← Volver"}).click();
+   assert.ok(await page.locator(".cz-list tbody tr").filter({hasText:person||"Sin nombre"}).count()>=1);
  }
  await page.reload();
  assert.equal(await page.locator(".cz-list tbody tr").filter({hasText:"Cliente sin documento general"}).count(),1);
