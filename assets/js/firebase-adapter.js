@@ -147,6 +147,33 @@ export async function createFirebaseAdapter(config) {
       if (!snapshot.exists()) throw Error("Foto no disponible.");
       return new Blob([snapshot.data().image.toUint8Array()], { type: "image/jpeg" });
     },
+    // Seguimiento de servicios. El historial es un solo documento comprimido; lo nuevo y lo editado va en services.
+    async serviceHistory() {
+      const snapshot = await getDoc(doc(firestore, prefix + "/serviceHistory/base"));
+      if (!snapshot.exists()) return null;
+      const stream = new Blob([snapshot.data().data.toUint8Array()]).stream().pipeThrough(new DecompressionStream("gzip"));
+      return new Response(stream).json();
+    },
+    watchServices(receive, onError) {
+      return onSnapshot(collection(firestore, prefix + "/services"), snapshot => {
+        if (!snapshot.metadata.fromCache) receive(snapshot.docChanges().filter(c => c.type !== "removed").map(c => c.doc.data()));
+      }, onError);
+    },
+    async saveService(payload, revision) {
+      const ref = doc(firestore, prefix + "/services/" + payload.id);
+      try {
+        return await runTransaction(firestore, async tx => {
+          const current = await tx.get(ref);
+          if ((current.exists() ? current.data().revision : 0) !== revision) throw Error("Otro usuario modificó este registro. Vuelve a la lista y ábrelo de nuevo.");
+          tx.set(ref, { payload, revision: revision + 1, updatedBy: auth.currentUser.uid, updatedAt: serverTimestamp() });
+          return revision + 1;
+        });
+      } catch (error) {
+        if (!error.code) throw error;
+        console.error(error);
+        throw Error(error.code === "permission-denied" ? "Firebase no permitió guardar el registro." : "No se pudo guardar. Revisa la conexión e inténtalo de nuevo.");
+      }
+    },
     async login(email, password) {
       const { user: account } = await signInWithEmailAndPassword(auth, email, password);
       return openSession(account);

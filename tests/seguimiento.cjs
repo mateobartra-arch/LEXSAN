@@ -1,0 +1,90 @@
+const { chromium } = require('playwright');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+// Seguimiento de servicios con datos ficticios: tabla de 34 columnas, pestañas, búsqueda, ficha y paso desde una cotización.
+(async () => {
+  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const errors = []; page.on('pageerror', e => errors.push(e.message));
+    const columns = /const segColumns = (\[.*?\]);/.exec(fs.readFileSync('assets/js/seguimiento.js', 'utf8'))[1], C = JSON.parse(columns);
+    const row = (id, values, flags = {}) => ({ id, v: C.map(c => values[c] ?? ''), ...flags });
+    const records = [
+      row('h1', { CUENTA: 'EMPRESA UNO', 'FECHA EMISION': '2026-11-01', EMPRESA: 'EMPRESA UNO SAC', RUC: '20999999991', 'N° FACTURA': 'E001-900', DESCRIPCION: 'MANTENIMIENTO DE RADIADOR', PLACA: 'ABC-123', 'SUBTOTAL SIN IGV': 500, TOTAL: 590, ESTADO: 'P.PAGO', 'ESTADO EQUIPO': 'EN T. L. R.', CANT: '01 01', 'DATOS ADICIONALES': 'Dato original sin tocar' }),
+      row('h2', { CUENTA: 'INGRESO', 'FECHA EMISION': '2026-11-02', EMPRESA: 'EMPRESA UNO SAC', RUC: '20999999991', 'N° FACTURA': 'E001-900', DESCRIPCION: 'RADIADOR', ESTADO: 'CANCELADO' }),
+      row('h3', { CUENTA: 'INGRESO', 'FECHA EMISION': '2022-01-02', EMPRESA: 'ANTIGUA SRL', ESTADO: 'P.PAGO', TOTAL: 100 }, { r: 1 }),
+      row('h4', { CUENTA: 'INGRESO', 'FECHA EMISION': '2029-09-30', EMPRESA: 'FECHA FUTURA', ESTADO: 'CANCELADO' }, { d: 1 }),
+      ...Array.from({ length: 150 }, (_, i) => row('x' + i, { CUENTA: 'CLIENTES OTROS', 'FECHA EMISION': '2021-01-01', EMPRESA: 'OTRA ' + i, ESTADO: 'CANCELADO' })),
+    ];
+    await page.route('**/seguimiento-local.json', r => r.fulfill({ json: { records } }));
+    await page.goto('http://127.0.0.1:4173');
+    const nav = name => page.locator('.portal-nav').getByRole('button', { name, exact: true }).click();
+    const field = name => page.locator('#seg-' + C.indexOf(name));
+    const tab = async name => { await page.getByRole('tab', { name: new RegExp('^' + name) }).click(); return page.locator('.seg-table tbody tr').count(); };
+    const cell = (r, name) => page.locator('.seg-table tbody tr').nth(r).locator('td').nth(C.indexOf(name)).innerText();
+
+    await nav('Seguimiento'); await page.locator('.seg-table').waitFor();
+    assert.deepEqual(await page.locator('.seg-table th').evaluateAll(a => a.map(e => e.textContent)), C);
+    assert.equal(C.length, 34);
+    assert.equal(await page.locator('.seg-table tbody tr').count(), 100);
+    assert.match(await cell(0, 'EMPRESA'), /EMPRESA UNO SAC\s+¿Repetido/);
+    await page.getByRole('button', { name: /Ver más/ }).click();
+    assert.equal(await page.locator('.seg-table tbody tr').count(), 154);
+    assert.equal(await tab('En taller'), 1); assert.equal(await tab('Por cobrar'), 1); assert.match(await page.locator('#seg-count').innerText(), /590\.00/);
+    assert.equal(await tab('Por revisar'), 1); await tab('Todos');
+    await page.locator('#seg-search').fill('abc-123 mantenimiento');
+    assert.equal(await page.locator('.seg-table tbody tr').count(), 1);
+
+    // Editar: lo que no se toca queda igual; pagado y entregado.
+    await page.getByRole('button', { name: 'EMPRESA UNO SAC' }).click();
+    assert.equal(await page.locator('.seg-form [id^="seg-"]:is(input,textarea)').count(), 34);
+    await page.getByRole('button', { name: 'Pagado hoy' }).click(); await field('MEDIO PAGO').fill('yape');
+    await page.getByRole('button', { name: 'Entregado hoy' }).click();
+    page.once('dialog', d => d.dismiss()); await nav('Inventario');
+    assert.equal(await field('MEDIO PAGO').inputValue(), 'yape');
+    await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+    await page.locator('.seg-table').waitFor();
+    assert.deepEqual([await cell(0, 'ESTADO'), await cell(0, 'MEDIO PAGO'), await cell(0, 'ESTADO EQUIPO'), await cell(0, 'CANT')], ['CANCELADO', 'YAPE', 'ENTREGADO', '01 01']);
+    assert.equal(await page.evaluate(() => segGet(seg.rows.find(x => x.id === 'h1'), 'DATOS ADICIONALES')), 'Dato original sin tocar');
+    await page.locator('#seg-search').fill('');
+    assert.equal(await tab('Por cobrar'), 0);
+
+    // Un pendiente antiguo deja de estar por revisar al guardarlo.
+    await tab('Por revisar'); await page.getByRole('button', { name: 'ANTIGUA SRL' }).click();
+    await page.getByRole('button', { name: 'Guardar', exact: true }).click(); await page.locator('#seg-list').waitFor();
+    assert.equal(await tab('Por revisar'), 0); assert.equal(await tab('Por cobrar'), 1); await tab('Todos');
+
+    // Registro nuevo: completa RUC, hoja y total.
+    await page.getByRole('button', { name: 'Registrar servicio' }).click();
+    await field('EMPRESA').fill('empresa uno sac'); await field('EMPRESA').press('Tab');
+    assert.deepEqual([await field('RUC').inputValue(), await field('CUENTA').inputValue()], ['20999999991', 'EMPRESA UNO']);
+    await field('SUBTOTAL SIN IGV').pressSequentially('1,500'); assert.equal(await field('TOTAL').inputValue(), '1770');
+    await field('PRECIO').fill('abc'); await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+    assert.match(await page.locator('#seg-error').innerText(), /PRECIO/);
+    await field('PRECIO').fill(''); await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+    await page.locator('.seg-table').waitFor();
+    assert.deepEqual([await cell(0, 'SUBTOTAL SIN IGV'), await cell(0, 'TOTAL'), await cell(0, 'ESTADO')], ['1,500.00', '1,770.00', 'P.PAGO']);
+    fs.mkdirSync('test-results', { recursive: true });
+
+    // Se conserva al recargar y una cotización pasa con sus datos, una sola vez.
+    await page.reload(); await nav('Seguimiento'); await page.locator('.seg-table').waitFor();
+    assert.equal(await cell(0, 'TOTAL'), '1,770.00');
+    await nav('Cotizaciones');
+    const quote = await page.evaluate(() => { const t = db.tickets.find(t => t.quote?.number); return { id: t.id, number: t.quote.number, gross: segRound(calc(t).gross) }; });
+    const send = () => page.evaluate(id => segFromQuote(id), quote.id);
+    assert.ok(await page.getByTitle('Pasar a seguimiento').count());
+    await page.screenshot({ path: 'test-results/seg-cotizaciones.png' });
+    await send(); assert.equal(await field('PROFORMA / COTIZACION').inputValue(), quote.number); assert.equal(Number(await field('TOTAL').inputValue()), quote.gross);
+    await page.getByRole('button', { name: 'Guardar', exact: true }).click(); await page.locator('.seg-table').waitFor();
+    await nav('Cotizaciones'); await send(); assert.ok(await page.getByRole('heading', { name: 'Ficha de servicio' }).count());
+    await page.getByRole('button', { name: 'Volver', exact: true }).click(); await page.locator('.seg-table').waitFor();
+
+    // Celular: la página no se desborda. Un técnico no ve la sección.
+    await page.setViewportSize({ width: 375, height: 800 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.evaluate(() => { LexSession.user = { ...LexSession.user, role: 'tecnico' }; invNavigation(); });
+    assert.equal(await page.locator('.portal-nav').getByRole('button', { name: 'Seguimiento' }).count(), 0);
+    assert.deepEqual(errors, []);
+    console.log('PASS: seguimiento con 34 columnas, pestañas, búsqueda, ficha, pago, entrega y paso desde cotización.');
+  } finally { await browser.close(); }
+})().catch(e => { console.error(e); process.exitCode = 1; });

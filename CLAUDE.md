@@ -6,7 +6,7 @@ Cotizador de LEXSAN (Arequipa). Desde el 28/11/2026 el portal muestra **solo cot
 
 ### Inventario visual (04/12/2026)
 
-Por pedido del usuario, el portal ahora tiene dos secciones: **Cotizaciones** e **Inventario**. Se conserva el cotizador sobre la hoja. El inventario permite foto desde cámara/galería, título, código opcional autogenerado, marca, camión compatible y descripción; cantidades por zona y nivel, entradas y salidas con motivo, fecha y usuario. Un producto agotado conserva su ficha. Gerencia y administración editan; técnicos solo consultan. No reactivar otros módulos heredados.
+Por pedido del usuario, el portal pasó a tener dos secciones: **Cotizaciones** e **Inventario** (luego se sumó Seguimiento). Se conserva el cotizador sobre la hoja. El inventario permite foto desde cámara/galería, título, código opcional autogenerado, marca, camión compatible y descripción; cantidades por zona y nivel, entradas y salidas con motivo, fecha y usuario. Un producto agotado conserva su ficha. Gerencia y administración editan; técnicos solo consultan. No reactivar otros módulos heredados.
 
 - `assets/js/inventario.js`, `assets/css/inventario.css`: interfaz y fotos; `assets/js/inventory-domain.js`: movimientos y ubicaciones.
 - Las fotos van en Firestore, no en Storage (decisión del 07/12/2026: Storage no está activado y exige el plan Blaze con tarjeta). Cada foto es un documento aparte en `organizations/lexsan/inventoryPhotos/`, reducida a 1000 px y unos 150 KB (las reglas rechazan más de 400 KB); la ficha guarda la ruta en `imagePath`. Cada equipo la descarga una vez y la conserva en IndexedDB, donde también están las fotos del modo local. No están incluidas en el respaldo JSON.
@@ -21,6 +21,16 @@ Quinta tarjeta de la pantalla de cotizaciones, solo para Supermix. Misma dinámi
 - `assets/js/informe.js` (plantillas en `infTemplates`, solo redacción técnica) y `assets/css/informe.css`. Prueba: `node tests/informe.cjs`.
 - El código de cada componente siempre se escribe a mano. La columna Hallazgo se agrega o se quita; lo vacío no sale en el PDF.
 - Las fotos usan el mismo guardado que el inventario (`inventoryPhotos`) y van en `report.figures`: `store.js` vacía todo campo llamado `photos`.
+
+### Seguimiento de servicios (07/12/2026)
+
+Tercera sección, solo para gerencia y administración: reemplaza el Excel de ingresos por empresa. El usuario pidió **mantener todos los campos**: la tabla y la ficha tienen las 34 columnas, con el mismo nombre y orden. No quitar, unir ni renombrar columnas. Compras y gastos quedan para después.
+
+- `assets/js/seguimiento.js`, `assets/css/seguimiento.css`. Prueba: `node tests/seguimiento.cjs`.
+- Cada registro es `{ id, v: [34 valores] }`. El historial del Excel es un solo documento comprimido (`serviceHistory/base`) que el portal no modifica; lo nuevo y lo editado va en `services/` y lo reemplaza por id. No forma parte de `db` ni del respaldo JSON.
+- Datos reales solo en `privado/seguimiento/` (`preparar.py` genera `historial.json`). El servidor local lo entrega como `seguimiento-local.json`; nunca se copia a `dist/`.
+- `r` marca pendientes antiguos por revisar y `d` fechas dudosas; se quitan al guardar la ficha. Los montos se conservan como estaban, sin recalcular.
+- Publicar exige desplegar `firestore:rules`, cargar el historial y luego hosting.
 
 - HTML, CSS y JavaScript sin framework. Scripts clásicos con funciones globales y manejadores `onclick` en línea; no es una SPA con módulos.
 - Firebase 12: Authentication (correo y contraseña), Firestore y Storage. Proyecto `lexsan-portal`.

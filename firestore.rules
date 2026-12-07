@@ -34,6 +34,21 @@ service cloud.firestore {
     && request.resource.data.createdBy == request.auth.uid && request.resource.data.createdAt == request.time;
    allow update, delete: if false;
   }
+  // Seguimiento: 34 columnas en v. El historial del Excel se carga aparte y no se modifica desde el portal.
+  match /organizations/{org}/services/{id} {
+   function validService() {
+    let p = request.resource.data.payload;
+    return p.keys().hasOnly(['id','v','at','q']) && p.id == id && p.v is list && p.v.size() == 34;
+   }
+   allow read: if office(org);
+   allow create: if office(org) && createVersion() && validService();
+   allow update: if office(org) && nextVersion() && validService();
+   allow delete: if false;
+  }
+  match /organizations/{org}/serviceHistory/{id} {
+   allow read: if office(org);
+   allow write: if false;
+  }
   match /organizations/{org}/expenses/{id} {
    function validExpense() {
     let p = request.resource.data.payload;

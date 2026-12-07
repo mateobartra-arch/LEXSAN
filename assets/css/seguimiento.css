@@ -1,0 +1,38 @@
+/* Seguimiento: la tabla de Excel con sus 34 columnas. La empresa queda fija al desplazarse. */
+.cz-only .content:has(.seg) { max-width: none; }
+.seg .cz-tabs button { width: auto; }
+.seg-table { overflow: auto; max-height: calc(100dvh - 150px); background: #fff; border: 1px solid #e2e8ee; border-radius: 12px; }
+.seg-table table { border-collapse: separate; border-spacing: 0; font-size: 13px; color: #182b3c; }
+.seg-table th { position: sticky; top: 0; z-index: 2; padding: 10px 12px; background: #f4f6f8; border-bottom: 1px solid #d9e0e7; text-align: left; font-size: 11.5px; color: #526373; white-space: nowrap; }
+.seg-table td { padding: 9px 12px; border-bottom: 1px solid #edf0f4; background: #fff; vertical-align: top; white-space: nowrap; }
+.seg-table tbody tr { cursor: pointer; }
+.seg-table tbody tr:hover td { background: #fff8f4; }
+.seg-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.seg-table .seg-company { position: sticky; left: 0; z-index: 1; width: 220px; min-width: 220px; max-width: 220px; white-space: normal; border-right: 1px solid #e2e8ee; }
+.seg-table th.seg-company { z-index: 3; }
+.seg-company button { padding: 0; border: 0; background: none; font: inherit; font-weight: 650; text-align: left; color: inherit; cursor: pointer; overflow-wrap: anywhere; }
+.seg-company .seg-guess { font-weight: 400; color: #657586; }
+.seg-company small { display: block; margin-top: 3px; font-size: 12px; color: #9a3c1b; }
+.seg-long div { width: 280px; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.seg-state { padding: 3px 8px; border-radius: 6px; background: #eef3f7; font-weight: 600; font-size: 12px; }
+.seg-state.due { background: #fff0e7; color: #9a3c1b; }
+.seg-state.paid { background: #eaf5ef; color: #206148; }
+.seg-more { margin-top: 14px; }
+.seg .seg-form { max-width: none; }
+.seg-form .inv-fields { grid-template-columns: repeat(4, 1fr); align-items: end; }
+.seg .seg-form label { font-size: 12px; font-weight: 600; color: #526373; }
+.seg-form input, .seg-form textarea { text-transform: uppercase; }
+.seg-form .seg-wide { grid-column: span 2; }
+.seg-bar { position: sticky; top: 0; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 0; background: #fff; }
+.seg-bar p { margin: 0; }
+.seg-bar #seg-save { order: 1; margin-left: auto; }
+@media (max-width: 1100px) { .seg-form .inv-fields { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 760px) {
+  .portal-nav-links { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .portal-nav button { padding: 10px 4px; gap: 5px; font-size: 12.5px; }
+  .portal-nav button svg { width: 17px; height: 17px; }
+  .seg .inv-tools select { flex: 1; width: 100%; }
+  .seg-table .seg-company { width: 140px; min-width: 140px; max-width: 140px; }
+  .seg-form .inv-fields { grid-template-columns: 1fr; }
+  .seg-form .seg-wide { grid-column: auto; }
+}

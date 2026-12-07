@@ -18,6 +18,8 @@ http
       res.writeHead(403).end();
       return;
     }
+    // Historial real de seguimiento: solo en esta PC, nunca se copia a dist/.
+    if (p === path.join(root, "seguimiento-local.json")) p = path.resolve("privado/seguimiento/historial.json");
     if (p === root) p = path.join(root, "index.html");
     if (!fs.existsSync(p) || fs.statSync(p).isDirectory()) {
       res.writeHead(404).end();
