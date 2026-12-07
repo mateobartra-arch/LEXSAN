@@ -5,6 +5,10 @@ const fs = require("node:fs"),
   fs.mkdirSync("dist", { recursive: true });
   for (const name of ["index.html", "assets"])
     fs.cpSync(name, path.join("dist", name), { recursive: true });
+  // Cada compilación cambia la dirección de los archivos: el navegador no mezcla versiones guardadas.
+  const version = Date.now().toString(36), stamp = (file, pattern) => fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace(pattern, `$1?v=${version}$2`));
+  stamp("dist/index.html", /((?:src|href)="(?:assets|config)\/[^"?]+\.(?:js|css))(")/g);
+  for (const name of fs.readdirSync("dist/assets/js")) if (name.endsWith(".js")) stamp("dist/assets/js/" + name, /(import\("\.\/[\w-]+\.js)("\))/g);
   fs.mkdirSync("dist/config", { recursive: true });
   const local = !process.argv.includes("--production");
   let firebase = null;
