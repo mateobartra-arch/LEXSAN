@@ -20,20 +20,32 @@ const fs = require('node:fs');
     await page.goto('http://127.0.0.1:4173');
     const nav = name => page.locator('.portal-nav').getByRole('button', { name, exact: true }).click();
     const field = name => page.locator('#seg-' + C.indexOf(name));
-    const tab = async name => { await page.getByRole('tab', { name: new RegExp('^' + name) }).click(); return page.locator('.seg-table tbody tr').count(); };
-    const cell = (r, name) => page.locator('.seg-table tbody tr').nth(r).locator('td').nth(C.indexOf(name)).innerText();
+    const tab = async name => { await page.getByRole('tab', { name: new RegExp('^' + name) }).click(); return page.locator('.seg-table .seg-item').count(); };
+    const cell = (r, name) => page.locator('.seg-table .seg-item').nth(r).locator('td').nth(C.indexOf(name)).innerText();
 
     await nav('Seguimiento'); await page.locator('.seg-table').waitFor();
-    assert.deepEqual(await page.locator('.seg-table th').evaluateAll(a => a.map(e => e.textContent)), C);
+    assert.deepEqual(await page.locator('.seg-table thead th').evaluateAll(a => a.map(e => e.textContent)), C);
     assert.equal(C.length, 34);
-    assert.equal(await page.locator('.seg-table tbody tr').count(), 100);
+    assert.equal(await page.locator('.seg-table .seg-item').count(), 100);
     assert.match(await cell(0, 'EMPRESA'), /EMPRESA UNO SAC\s+¿Repetido/);
     await page.getByRole('button', { name: /Ver más/ }).click();
-    assert.equal(await page.locator('.seg-table tbody tr').count(), 154);
+    assert.equal(await page.locator('.seg-table .seg-item').count(), 154);
     assert.equal(await tab('En taller'), 1); assert.equal(await tab('Por cobrar'), 1); assert.match(await page.locator('#seg-count').innerText(), /590\.00/);
     assert.equal(await tab('Por revisar'), 1); await tab('Todos');
     await page.locator('#seg-search').fill('abc-123 mantenimiento');
-    assert.equal(await page.locator('.seg-table tbody tr').count(), 1);
+    assert.equal(await page.locator('.seg-table .seg-item').count(), 1);
+
+    // Filtros: grupo, hoja, fechas, columnas y limpiar.
+    const count = () => page.locator('.seg-table .seg-item').count();
+    await page.getByRole('button', { name: 'Limpiar' }).click(); await page.locator('.seg-table').waitFor();
+    await page.locator('#seg-groups').getByRole('button', { name: /^Ingresos/ }).click(); assert.equal(await count(), 3);
+    assert.deepEqual(await page.locator('#seg-account option').allInnerTexts(), ['Todas las hojas', 'INGRESO (3)']);
+    await page.locator('#seg-period').selectOption('y2022'); assert.equal(await count(), 1); assert.match(await page.locator('.seg-month').innerText(), /Enero 2022 · 1/i);
+    await page.locator('#seg-period').selectOption('range'); await page.locator('#seg-from').fill('2026-11-01'); await page.locator('#seg-to').fill('2026-11-30'); await page.locator('#seg-to').dispatchEvent('change'); assert.equal(await count(), 1);
+    await page.getByLabel('Columnas').selectOption('principales'); assert.equal(await page.locator('.seg-table thead th').count(), 13);
+    await page.getByLabel('Columnas').selectOption(''); assert.equal(await page.locator('.seg-table thead th').count(), 34);
+    await page.getByRole('button', { name: 'Limpiar' }).click(); await page.locator('.seg-table').waitFor(); assert.equal(await count(), 100);
+    await page.locator('#seg-search').fill('abc-123 mantenimiento');
 
     // Editar: lo que no se toca queda igual; pagado y entregado.
     await page.getByRole('button', { name: 'EMPRESA UNO SAC' }).click();
@@ -55,7 +67,7 @@ const fs = require('node:fs');
     assert.equal(await tab('Por revisar'), 0); assert.equal(await tab('Por cobrar'), 1); await tab('Todos');
 
     // Registro nuevo: completa RUC, hoja y total.
-    await page.getByRole('button', { name: 'Registrar servicio' }).click();
+    await page.getByRole('button', { name: 'Registrar servicio' }).click(); await page.getByRole('button', { name: 'Sin cotización' }).click();
     await field('EMPRESA').fill('empresa uno sac'); await field('EMPRESA').press('Tab');
     assert.deepEqual([await field('RUC').inputValue(), await field('CUENTA').inputValue()], ['20999999991', 'EMPRESA UNO']);
     await field('SUBTOTAL SIN IGV').pressSequentially('1,500'); assert.equal(await field('TOTAL').inputValue(), '1770');
@@ -71,12 +83,22 @@ const fs = require('node:fs');
     assert.equal(await cell(0, 'TOTAL'), '1,770.00');
     await nav('Cotizaciones');
     const quote = await page.evaluate(() => { const t = db.tickets.find(t => t.quote?.number); return { id: t.id, number: t.quote.number, gross: segRound(calc(t).gross) }; });
-    const send = () => page.evaluate(id => segFromQuote(id), quote.id);
     assert.ok(await page.getByTitle('Pasar a seguimiento').count());
     await page.screenshot({ path: 'test-results/seg-cotizaciones.png' });
-    await send(); assert.equal(await field('PROFORMA / COTIZACION').inputValue(), quote.number); assert.equal(Number(await field('TOTAL').inputValue()), quote.gross);
+    await nav('Seguimiento'); await page.getByRole('button', { name: 'Registrar servicio' }).click();
+    const picks = page.locator('.seg-quote'), total = await picks.count(); assert.ok(total > 1);
+    await page.locator('#seg-types').getByRole('button', { name: /^Raciemsa/ }).click(); assert.equal(await picks.count(), 0);
+    await page.locator('#seg-types').getByRole('button', { name: /^Todas/ }).click();
+    await page.locator('#seg-day').fill('2020-01-01'); await page.locator('#seg-day').dispatchEvent('change'); assert.equal(await picks.count(), 0);
+    await page.locator('#seg-day').fill(''); await page.locator('#seg-day').dispatchEvent('change'); assert.equal(await picks.count(), total);
+    await page.locator('#seg-quote').fill(quote.number); assert.match(await picks.first().innerText(), /Registrar/);
+    await picks.first().click(); assert.equal(await field('PROFORMA / COTIZACION').inputValue(), quote.number); assert.equal(Number(await field('TOTAL').inputValue()), quote.gross);
     await page.getByRole('button', { name: 'Guardar', exact: true }).click(); await page.locator('.seg-table').waitFor();
-    await nav('Cotizaciones'); await send(); assert.ok(await page.getByRole('heading', { name: 'Ficha de servicio' }).count());
+    await page.getByRole('button', { name: 'Registrar servicio' }).click(); await page.locator('#seg-quote').fill(quote.number);
+    assert.match(await picks.first().innerText(), /Ya registrada/); await picks.first().click();
+    assert.ok(await page.getByRole('heading', { name: 'Ficha de servicio' }).count());
+    // Reconoce un registro del Excel por número y fecha, pero no si el RUC es de otra empresa o es de otro año.
+    assert.deepEqual(await page.evaluate(() => { const t = { id: -1, clientId: '20999999991', quote: { number: '77-26', date: '2026-11-01' } }, test = (n, ruc, f) => { const x = segNew({ 'PROFORMA / COTIZACION': n, RUC: ruc, 'FECHA EMISION': f }); seg.rows.push(x); const ok = segMatch(t) === x; seg.rows.pop(); return ok; }; return [test('77', '20999999991', '2026-11-05'), test('77', '', '2026-11-05'), test('77', '20888888888', '2026-11-05'), test('77', '20999999991', '2024-11-05')]; }), [true, true, false, false]);
     await page.getByRole('button', { name: 'Volver', exact: true }).click(); await page.locator('.seg-table').waitFor();
 
     // Celular: la página no se desborda. Un técnico no ve la sección.

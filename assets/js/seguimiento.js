@@ -11,13 +11,18 @@ const segLong = new Set(["DESCRIPCION", "RECOMENDACION", "OBSERVACIONES", "DATOS
 const segSuggest = new Set(["CUENTA", "EMPRESA", "ESTADO", "MEDIO PAGO", "ESTADO EQUIPO", "REF. TALLER"]);
 // Hojas generales del Excel: no son de una sola empresa.
 const segGeneral = /^(INGRESOS?(-LEXSAN)?|VENTA .*|CLIENTES OTROS)$/;
-const segTabs = { all: "Todos", shop: "En taller", due: "Por cobrar", review: "Por revisar" };
-const seg = { active: false, tab: "all", account: "", search: "", limit: 100, history: null, edited: new Map(), revisions: new Map(), rows: [], draft: null, busy: false, stop: null, loading: null, error: "" };
+const segTabs = { all: "Todos", shop: "En taller", due: "Por cobrar", paid: "Pagados", review: "Por revisar" };
+// Grupos de hojas, en el orden en que se prueban.
+const segGroups = { supermix: ["Supermix", /SUPERMIX/], raciemsa: ["Raciemsa", /RACIEMSA/], venta: ["Ventas", /^VENTA /], ingreso: ["Ingresos", /^INGRESOS?(-LEXSAN)?$/], taller: ["Talleres", /TALLER/], empresa: ["Otras empresas", /./] };
+const segGroup = x => x.group ||= Object.keys(segGroups).find(k => segGroups[k][1].test(segGet(x, "CUENTA"))) || "empresa";
+const segMain = ["FECHA EMISION", "EMPRESA", "DESCRIPCION", "PLACA", "COD", "PROFORMA / COTIZACION", "N° FACTURA", "SUBTOTAL SIN IGV", "TOTAL", "ESTADO", "FECHA PAGO", "ESTADO EQUIPO", "FECHA ENTREGA"];
+const segMonths = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+const seg = { active: false, tab: "all", group: "", account: "", period: "", from: "", to: "", search: "", brief: localStorage.getItem("lexsan_seguimiento_vista") === "principales", pick: null, limit: 100, history: null, edited: new Map(), revisions: new Map(), rows: [], draft: null, busy: false, stop: null, loading: null, error: "" };
 const segGet = (x, column) => x.v[segAt[column]] ?? "";
 const segLetters = (x, column) => String(segGet(x, column)).toUpperCase().replace(/[^A-Z]/g, "");
 const segOwes = x => /^(P\.? ?PAGO|PENDIENTE|VENCIDO)/.test(segGet(x, "ESTADO"));
 const segInShop = x => !segGet(x, "FECHA ENTREGA") && (/TLR|TALLER|^ETL/.test(segLetters(x, "ESTADO EQUIPO")) || /^(ETL|ENT?TL)/.test(segLetters(x, "ESTADO")));
-const segIn = { all: () => true, shop: x => !x.r && segInShop(x), due: x => !x.r && segOwes(x), review: x => !!x.r };
+const segIn = { all: () => true, shop: x => !x.r && segInShop(x), due: x => !x.r && segOwes(x), paid: x => /^CANCELADO/.test(segGet(x, "ESTADO")), review: x => !!x.r };
 const segAmount = x => ["PRECIO CON DESCUENTO", "TOTAL", "PRECIO", "SUBTOTAL SIN IGV"].map(c => segGet(x, c)).find(n => typeof n === "number" && n > 0) || 0;
 const segFold = s => String(s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
@@ -35,7 +40,7 @@ function segLoad() {
         seg.stop = LexStore.adapter.watchServices(list => {
           for (const { payload, revision } of list) if (revision > (seg.revisions.get(payload.id) || 0)) { seg.edited.set(payload.id, payload); seg.revisions.set(payload.id, revision); }
           segMerge(); resolve();
-          if (seg.active && !seg.draft) segList();
+          if (seg.active && !seg.draft) seg.pick ? segPickList() : segList();
         }, reject);
       });
     }
@@ -46,7 +51,7 @@ function segMerge() {
   const all = new Map((seg.history || []).map(x => [x.id, x]));
   for (const [id, x] of seg.edited) all.set(id, x);
   // Una fecha futura por error no debe quedar siempre primera.
-  const limit = new Date(Date.now() + 60 * 864e5).toISOString().slice(0, 10), key = x => { const f = segGet(x, "FECHA EMISION"); return f > limit ? "" : f; };
+  const limit = new Date(Date.now() + 60 * 864e5).toISOString().slice(0, 10), key = x => { const f = segGet(x, "FECHA EMISION"); x.late = f > limit; return x.late ? "" : f; };
   seg.rows = [...all.values()].sort((a, b) => key(b).localeCompare(key(a)) || String(b.at || b.id).localeCompare(String(a.at || a.id)));
   // Misma factura y RUC en hojas distintas: puede ser el mismo servicio anotado dos veces.
   const seen = new Map();
@@ -63,23 +68,23 @@ function segMerge() {
 async function segStore(x) {
   if (LexStore.mode === "local") {
     const next = new Map(seg.edited).set(x.id, x);
-    localStorage.setItem(segLocalKey, JSON.stringify([...next.values()].map(({ find, twice, ...rest }) => rest)));
+    localStorage.setItem(segLocalKey, JSON.stringify([...next.values()].map(({ find, twice, group, late, ...rest }) => rest)));
   } else seg.revisions.set(x.id, await LexStore.adapter.saveService(x, seg.draft.revision));
   seg.edited.set(x.id, x);
 }
 
 /* ---------- Tabla ---------- */
 function segGo() {
-  if (seg.active && !seg.draft) return;
+  if (seg.active && !seg.draft && !seg.pick) return;
   if (inv.busy || inv.photoBusy || seg.busy) return;
   if ((invDirty() || segDirty()) && !confirm("¿Salir de la ficha sin guardar los cambios?")) return;
-  czLeave(); inv.draft = null; inv.active = false; seg.draft = null; seg.active = true; cz.view = "home"; cz.id = null; modal = null;
+  czLeave(); inv.draft = null; inv.active = false; seg.draft = null; seg.pick = null; seg.active = true; cz.view = "home"; cz.id = null; modal = null;
   segRender();
 }
 /* Al pasar a otra sección. Devuelve false si se decide seguir en la ficha. */
 function segLeave() {
   if (seg.busy || (segDirty() && !confirm("¿Salir de la ficha sin guardar los cambios?"))) return false;
-  seg.active = false; seg.draft = null; return true;
+  seg.active = false; seg.draft = null; seg.pick = null; return true;
 }
 async function segRender() {
   invNavigation();
@@ -90,12 +95,34 @@ async function segRender() {
     if (seg.active) page.innerHTML = '<section class="inv seg"><h1>Seguimiento</h1><p class="inv-error" role="alert">No se pudieron cargar los registros. Revisa la conexión.</p><button class="button" onclick="segRender()">Reintentar</button></section>';
     return;
   }
-  if (!seg.active || seg.draft) return;
-  const accounts = [...new Set(seg.rows.map(x => segGet(x, "CUENTA")))].filter(Boolean).sort((a, b) => a.localeCompare(b));
-  page.innerHTML = `<section class="inv seg"><div class="inv-head"><div><h1>Seguimiento</h1><p id="seg-count"></p></div><button class="button" onclick="segEdit()">Registrar servicio</button></div>
-    <div class="inv-tools"><input id="seg-search" aria-label="Buscar en seguimiento" placeholder="Buscar por empresa, placa, factura, cotización o cualquier dato" value="${esc(seg.search)}" oninput="seg.search=this.value;seg.limit=100;segList()"><select aria-label="Hoja o empresa" onchange="seg.account=this.value;seg.limit=100;segList()"><option value="">Todas las hojas</option>${accounts.map(a => `<option ${a === seg.account ? "selected" : ""}>${esc(a)}</option>`).join("")}</select></div>
-    <div class="cz-tabs" role="tablist" id="seg-tabs"></div><div id="seg-list"></div></section>`;
+  if (!seg.active || seg.draft || seg.pick) return;
+  const years = [...new Set(seg.rows.map(x => segGet(x, "FECHA EMISION").slice(0, 4)))].filter(y => y >= "2019" && y <= iso().slice(0, 4)).sort().reverse();
+  const periods = { "": "Todas las fechas", today: "Hoy", week: "Últimos 7 días", month: "Este mes", last: "Mes pasado", ...Object.fromEntries(years.map(y => ["y" + y, "Año " + y])), range: "Elegir fechas…" };
+  page.innerHTML = `<section class="inv seg"><div class="inv-head"><div><h1>Seguimiento</h1><p id="seg-count"></p></div><button class="button" onclick="segPick()">Registrar servicio</button></div>
+    <div class="seg-filters"><div class="seg-chips" id="seg-groups"></div>
+      <div class="seg-row"><input id="seg-search" class="seg-find" aria-label="Buscar en seguimiento" placeholder="Buscar empresa, placa, factura, cotización o cualquier dato" value="${esc(seg.search)}" oninput="segFilter('search',this.value)">
+      <select id="seg-account" aria-label="Hoja o empresa" onchange="segFilter('account',this.value)"></select>
+      <select aria-label="Fechas" id="seg-period" onchange="segFilter('period',this.value)">${Object.entries(periods).map(([k, label]) => `<option value="${k}" ${k === seg.period ? "selected" : ""}>${label}</option>`).join("")}</select>
+      <span id="seg-range" ${seg.period === "range" ? "" : "hidden"}><label>Desde <input type="date" id="seg-from" value="${seg.from}" onchange="segFilter('from',this.value)"></label><label>Hasta <input type="date" id="seg-to" value="${seg.to}" onchange="segFilter('to',this.value)"></label></span>
+      <button class="button outline" id="seg-clear" onclick="segClear()">Limpiar</button></div></div>
+    <div class="seg-view"><div class="cz-tabs" role="tablist" id="seg-tabs"></div><select aria-label="Columnas" onchange="segColumnsView(this.value)"><option value="">Todas las columnas</option><option value="principales" ${seg.brief ? "selected" : ""}>Solo principales</option></select></div><div id="seg-list"></div></section>`;
   segList();
+}
+function segFilter(key, value) {
+  seg[key] = value; seg.limit = 100;
+  if (key === "group") seg.account = "";
+  if (key === "period") document.getElementById("seg-range").hidden = value !== "range";
+  segList();
+}
+function segClear() { Object.assign(seg, { group: "", account: "", period: "", from: "", to: "", search: "", tab: "all", limit: 100 }); segRender(); }
+function segColumnsView(value) { seg.brief = !!value; localStorage.setItem("lexsan_seguimiento_vista", value); segList(); }
+/* Fechas de inicio y fin del periodo elegido, según el día de Lima. */
+function segSpan() {
+  const today = iso(), month = today.slice(0, 7), shift = days => { const d = new Date(today + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10); };
+  const last = shift(-Number(today.slice(8))).slice(0, 7);
+  if (seg.period === "range") return (seg.from || seg.to) && [seg.from || "0", seg.to || "9"];
+  if (seg.period[0] === "y") return [seg.period.slice(1) + "-01-01", seg.period.slice(1) + "-12-31"];
+  return { today: [today, today], week: [shift(-6), today], month: [month + "-01", month + "-31"], last: [last + "-01", last + "-31"] }[seg.period];
 }
 // Solo para mostrar: si la empresa está vacía, se usa su RUC, su hoja o quien lo recibió.
 const segWho = x => seg.names.get(segGet(x, "RUC")) || (!segGeneral.test(segGet(x, "CUENTA")) && segGet(x, "CUENTA")) || segGet(x, "RECEPCION") || "Sin empresa";
@@ -107,19 +134,34 @@ const segShow = (x, column) => {
 };
 function segList() {
   const list = document.getElementById("seg-list"); if (!list) return;
-  const words = segFold(seg.search).split(/\s+/).filter(Boolean);
-  const found = seg.rows.filter(x => (!seg.account || segGet(x, "CUENTA") === seg.account) && words.every(w => x.find.includes(w)));
+  const words = segFold(seg.search).split(/\s+/).filter(Boolean), span = segSpan();
+  const dated = seg.rows.filter(x => (!span || (segGet(x, "FECHA EMISION") >= span[0] && segGet(x, "FECHA EMISION") <= span[1] && segGet(x, "FECHA EMISION"))) && words.every(w => x.find.includes(w)));
+  const inGroup = dated.filter(x => !seg.group || segGroup(x) === seg.group), found = inGroup.filter(x => !seg.account || segGet(x, "CUENTA") === seg.account);
+  // Cada filtro muestra cuántos registros hay con los demás ya aplicados.
+  const tally = (rows, key) => { const n = new Map(); for (const x of rows) n.set(key(x), (n.get(key(x)) || 0) + 1); return n; };
+  const groups = tally(dated, segGroup), accounts = tally(inGroup, x => segGet(x, "CUENTA"));
+  if (seg.account && !accounts.has(seg.account)) accounts.set(seg.account, 0);
+  document.getElementById("seg-groups").innerHTML = [["", "Todas", dated.length], ...Object.entries(segGroups).map(([k, [label]]) => [k, label, groups.get(k) || 0])].map(([k, label, n]) => `<button aria-pressed="${seg.group === k}" onclick="segFilter('group','${k}')">${label} <small>${n}</small></button>`).join("");
+  document.getElementById("seg-account").innerHTML = `<option value="">Todas las hojas</option>${[...accounts].sort((a, b) => a[0].localeCompare(b[0])).map(([a, n]) => `<option value="${esc(a)}" ${a === seg.account ? "selected" : ""}>${esc(a)} (${n})</option>`).join("")}`;
+  document.getElementById("seg-clear").hidden = !(seg.group || seg.account || seg.period || seg.search || seg.tab !== "all");
   document.getElementById("seg-tabs").innerHTML = Object.entries(segTabs).map(([id, label]) => `<button role="tab" aria-selected="${seg.tab === id}" class="${seg.tab === id ? "on" : ""}" onclick="seg.tab='${id}';seg.limit=100;segList()">${label} <small>${found.filter(segIn[id]).length}</small></button>`).join("");
   const rows = found.filter(segIn[seg.tab]), shown = rows.slice(0, seg.limit);
   document.getElementById("seg-count").textContent = `${rows.length.toLocaleString("en-US")} registros` + (seg.tab === "due" ? ` · ${czMoney(rows.reduce((sum, x) => sum + segAmount(x), 0))} según los montos anotados` : seg.tab === "review" ? " · pendientes antiguos del Excel: ábrelos, corrige el estado y guarda" : "");
   const left = list.querySelector(".seg-table")?.scrollLeft || 0;
-  list.innerHTML = rows.length ? `<div class="seg-table" tabindex="0" aria-label="Registros"><table><thead><tr>${segColumns.map(c => `<th class="${segClass(c)}">${esc(c)}</th>`).join("")}</tr></thead><tbody>${shown.map(x => `<tr onclick="segEdit('${esc(x.id)}')">${segColumns.map(c => {
+  const columns = seg.brief ? segMain : segColumns, months = tally(rows, segMonth); let month = null;
+  const cell = (x, c) => {
     if (c === "EMPRESA") return `<td class="seg-company"><button class="${segGet(x, c) ? "" : "seg-guess"}">${esc(segGet(x, c) || segWho(x))}</button>${x.twice ? "<small>¿Repetido en otra hoja?</small>" : ""}${x.d ? "<small>Revisar fecha</small>" : ""}</td>`;
     const text = esc(segShow(x, c));
     return `<td class="${segClass(c)}">${c === "ESTADO" && text ? `<span class="seg-state ${segOwes(x) ? "due" : segGet(x, c) === "CANCELADO" ? "paid" : ""}">${text}</span>` : segLong.has(c) && text ? `<div title="${text}">${text}</div>` : text}</td>`;
-  }).join("")}</tr>`).join("")}</tbody></table></div>${rows.length > shown.length ? `<button class="button outline seg-more" onclick="seg.limit+=200;segList()">Ver más (${(rows.length - shown.length).toLocaleString("en-US")})</button>` : ""}` : '<p class="cz-empty">No hay registros que coincidan.</p>';
+  };
+  const line = x => {
+    const m = segMonth(x), head = m === month ? "" : `<tr class="seg-month"><th colspan="${columns.length}"><span>${m} · ${months.get(m)}</span></th></tr>`;
+    month = m; return `${head}<tr class="seg-item" onclick="segEdit('${esc(x.id)}')">${columns.map(c => cell(x, c)).join("")}</tr>`;
+  };
+  list.innerHTML = rows.length ? `<div class="seg-table ${seg.brief ? "seg-brief" : ""}" tabindex="0" aria-label="Registros"><table><thead><tr>${columns.map(c => `<th class="${segClass(c)}">${esc(c)}</th>`).join("")}</tr></thead><tbody>${shown.map(line).join("")}</tbody></table></div>${rows.length > shown.length ? `<button class="button outline seg-more" onclick="seg.limit+=200;segList()">Ver más (${(rows.length - shown.length).toLocaleString("en-US")})</button>` : ""}` : '<p class="cz-empty">No hay registros con esos filtros.</p>';
   const table = list.querySelector(".seg-table"); if (table) table.scrollLeft = left;
 }
+const segMonth = x => { const f = x.late ? "" : segGet(x, "FECHA EMISION"); return f ? segMonths[Number(f.slice(5, 7)) - 1] + " " + f.slice(0, 4) : "Sin fecha o por corregir"; };
 const segClass = c => c === "EMPRESA" ? "seg-company" : segLong.has(c) ? "seg-long" : segAmounts.has(c) ? "num" : "";
 
 /* ---------- Ficha ---------- */
@@ -146,7 +188,7 @@ const segValues = () => segColumns.map((c, i) => document.getElementById("seg-" 
 const segDirty = () => !!seg.draft && !!document.querySelector(".seg-form") && segValues().join("\u0001") !== seg.draft.start;
 function segBack() {
   if (seg.busy || (segDirty() && !confirm("¿Salir de la ficha sin guardar los cambios?"))) return;
-  seg.draft = null; segRender();
+  seg.draft = null; seg.pick = null; segRender();
 }
 /* Al elegir una empresa conocida se completan el RUC y su hoja. */
 function segCompany(column) {
@@ -190,7 +232,7 @@ async function segSave() {
     const next = { id: x.id, v }; if (x.at) next.at = x.at; if (x.q) next.q = x.q;
     seg.busy = true; button.disabled = true;
     await segStore(next);
-    segMerge(); seg.draft = null; seg.busy = false;
+    segMerge(); seg.draft = null; seg.pick = null; seg.busy = false;
     toast(LexStore.mode === "local" ? "Guardado en este navegador de prueba" : "Registro guardado");
     if (seg.active) segRender();
   } catch (e) { error.textContent = e.message; }
@@ -198,11 +240,43 @@ async function segSave() {
 }
 
 /* ---------- Desde una cotización ---------- */
+/* Al registrar se elige primero la cotización: las últimas, agrupadas por día. */
+function segPick() {
+  seg.pick = { type: "", search: "", day: "", limit: 40 };
+  document.getElementById("page").innerHTML = `<section class="inv seg"><div class="inv-head"><div><h1>Registrar servicio</h1><p>Elige la cotización y sus datos pasan a la ficha.</p></div><button class="button outline" onclick="segBack()">Volver</button></div>
+    <div class="seg-filters"><div class="seg-chips" id="seg-types"></div><div class="seg-row"><input id="seg-quote" class="seg-find" aria-label="Buscar cotización" placeholder="Buscar por número, empresa, equipo o placa" oninput="segPickSet('search',this.value)"><label>Día <input type="date" id="seg-day" onchange="segPickSet('day',this.value)"></label><button class="button outline" onclick="segEdit()">Sin cotización</button></div></div><div id="seg-quotes"></div></section>`;
+  segPickList(); window.scrollTo(0, 0);
+}
+function segPickSet(key, value) { seg.pick[key] = value; seg.pick.limit = 40; segPickList(); }
+const segQuoteDate = t => t.quote.date || t.received || "";
+function segPickList() {
+  const list = document.getElementById("seg-quotes"); if (!list) return;
+  const { type, search, day, limit } = seg.pick, words = segFold(search).split(/\s+/).filter(Boolean);
+  const all = db.tickets.filter(t => t.quote?.number && !t.report && (!day || segQuoteDate(t) === day)).filter(t => { const text = segFold([t.quote.number, czClientLabel(t), czPerson(t), t.equipment, t.serial, ...t.quote.lines.map(l => l.desc)].join(" ")); return words.every(w => text.includes(w)); })
+    .sort((a, b) => segQuoteDate(b).localeCompare(segQuoteDate(a)) || parseInt(b.quote.number) - parseInt(a.quote.number) || b.id - a.id);
+  document.getElementById("seg-types").innerHTML = ["", "supermix", "raciemsa", "general", "venta"].map(k => `<button aria-pressed="${type === k}" onclick="segPickSet('type','${k}')">${k ? czTypes[k].short : "Todas"} <small>${all.filter(t => !k || czTypeOf(t) === k).length}</small></button>`).join("");
+  const rows = all.filter(t => !type || czTypeOf(t) === type), today = iso(); let last = null;
+  list.innerHTML = rows.slice(0, limit).map(t => {
+    const d = segQuoteDate(t), head = d === last ? "" : `<h2>${d === today ? "Hoy · " : ""}${d ? czDate(d) : "Sin fecha"}</h2>`, total = calc(t), base = t.quote.presentation === "base"; last = d;
+    return `${head}<button class="seg-quote" onclick="segFromQuote(${t.id})"><b class="cz-no">${esc(t.quote.number)}</b><span><b>${esc(czClientLabel(t))}</b><small>${esc([t.equipment, t.serial].filter(Boolean).join(" · "))}</small></span><span class="seg-type">${esc(czTypes[czTypeOf(t)]?.short || "")}</span><span class="num">${czMoney(base ? total.base : total.gross)}<small>${base ? "sin IGV" : "con IGV"}</small></span><em>${segMatch(t) ? "Ya registrada · ver" : "Registrar →"}</em></button>`;
+  }).join("") + (rows.length > limit ? `<button class="button outline seg-more" onclick="seg.pick.limit+=80;segPickList()">Ver más (${rows.length - limit})</button>` : "") || '<p class="cz-empty">No hay cotizaciones con esos filtros. Usa «Sin cotización» para llenarlo a mano.</p>';
+}
+/* Registro que ya corresponde a esta cotización. Los del Excel se reconocen por número, RUC y fecha cercana. */
+function segMatch(t) {
+  const own = seg.rows.find(x => x.q === t.id); if (own) return own;
+  const number = parseInt(t.quote.number), date = Date.parse(segQuoteDate(t)); if (!number || !date) return null;
+  return seg.rows.find(x => {
+    if (x.q || !/^\d+(-\d{2,4})?$/.test(segGet(x, "PROFORMA / COTIZACION")) || parseInt(segGet(x, "PROFORMA / COTIZACION")) !== number) return false;
+    const days = (Date.parse(segGet(x, "FECHA EMISION")) - date) / 864e5, ruc = segGet(x, "RUC");
+    return days > -60 && days < 180 && (!/^\d{11}$/.test(ruc) || !/^\d{11}$/.test(t.clientId) || ruc === t.clientId);
+  }) || null;
+}
 async function segFromQuote(id) {
   const t = ticket(id); if (!t) return;
-  segGo(); if (!seg.active) return;
+  if (!seg.active) segGo();
+  if (!seg.active) return;
   try { await segLoad(); } catch { return; }
-  const known = seg.rows.find(x => x.q === id); if (known) return segEdit(known.id);
+  const known = segMatch(t); if (known) return segEdit(known.id);
   const ruc = /^\d{11}$/.test(t.clientId) ? t.clientId : "", own = ruc && seg.rows.find(x => segGet(x, "RUC") === ruc && !segGeneral.test(segGet(x, "CUENTA")));
   const lines = t.quote.lines.filter(l => l.desc), supermix = czTypeOf(t) === "supermix", total = calc(t), plate = /\b[A-Z0-9]{3}-\d{3}\b/i.exec(t.serial || "")?.[0] || "";
   const record = segNew({
@@ -217,7 +291,7 @@ async function segFromQuote(id) {
 }
 
 const segBaseRender = render;
-render = function () { if (seg.active) { if (!seg.draft && !document.getElementById("seg-list")) segRender(); } else segBaseRender(); };
+render = function () { if (seg.active) { if (seg.pick && !seg.draft) segPickList(); else if (!seg.draft && !document.getElementById("seg-list")) segRender(); } else segBaseRender(); };
 const segBaseGo = go;
 go = function (destination) { if (segLeave()) segBaseGo(destination); };
 window.addEventListener("beforeunload", e => { if (segDirty() || seg.busy) { e.preventDefault(); e.returnValue = ""; } });
