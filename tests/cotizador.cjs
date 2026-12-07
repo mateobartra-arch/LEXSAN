@@ -161,7 +161,7 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
  // Una carpeta recordada se puede reemplazar, y se usa el nombre editado.
  await page.evaluate(()=>{window.showDirectoryPicker=async()=>({name:"Otra carpeta",queryPermission:async()=>"granted",requestPermission:async()=>"granted",getFileHandle:async(n,o)=>{if(!o?.create)throw new DOMException("no","NotFoundError");return{createWritable:async()=>({write:async b=>window.__saved.push([n,b.size,"Otra carpeta"]),close:async()=>{}})};}});});
  await page.getByRole("button",{name:"Cambiar carpeta",exact:true}).click();
- assert.equal(await page.locator("#cz-folder-name").innerText(),"Otra carpeta");
+ await page.waitForFunction(()=>document.getElementById("cz-folder-name")?.textContent==="Otra carpeta",null,{timeout:5000});
  await page.locator("#cz-filename").fill("Cotización personalizada.pdf");
  await page.locator("#cz-filename").blur();
  await page.getByRole("button",{name:"↓ Descargar PDF"}).click();
