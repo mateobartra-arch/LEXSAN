@@ -34,9 +34,9 @@ function quoteSeriesMinimum(t, includeOverride = true) {
 }
 ensureQuoteNumber = async function(t) {
   if (t.quote.number) return t.quote.number;
-  const namedWithoutDocument = !t.clientId && !t.quote.newClient?.id && t.quote.newClient?.name?.trim()
-    && ["general", "venta"].includes(t.quote.czType);
-  if (!db.clients.some(c => c.id === t.clientId) && !namedWithoutDocument) throw Error("Selecciona el cliente.");
+  // General y venta se pueden emitir sin empresa, documento ni nombre.
+  const withoutClient = !t.clientId && ["general", "venta"].includes(t.quote.czType);
+  if (!db.clients.some(c => c.id === t.clientId) && !withoutClient) throw Error("Selecciona el cliente.");
   if (!quoteReservations.has(t)) {
     const clientId = t.clientId, issuer = quoteIssuer(t), year = Number(iso().slice(0, 4));
     // Número escrito a mano: si es mayor que el automático, la serie continúa desde él;
@@ -364,7 +364,7 @@ function removeQuotePhoto(index) {
 }
 document.addEventListener("paste", async event => {
   const t = ticket(modal);
-  if (!t || t.status !== "evaluacion" || !document.querySelector(".quote-workspace")) return;
+  if (!t || t.report || t.status !== "evaluacion" || !document.querySelector(".quote-workspace")) return;
   const files = [...(event.clipboardData?.items || [])].filter(i => i.kind === "file" && i.type.startsWith("image/")).map(i => i.getAsFile()).filter(Boolean);
   if (!files.length) return;
   event.preventDefault();
