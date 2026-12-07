@@ -12,6 +12,8 @@
 .seg .seg-row input.seg-find { flex: 1 1 280px; }
 .seg .seg-row select { flex: 0 1 220px; }
 .seg .seg-row label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #526373; }
+.seg-label { font-size: 13px; color: #526373; }
+.seg #seg-to-box[hidden] { display: none; }
 .seg-view { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .seg-view .cz-tabs { flex: 1; }
 .seg-table tr.seg-month th { position: static; padding: 7px 12px; background: #fff3ec; color: #8a3a14; font-size: 12.5px; }
@@ -58,7 +60,9 @@
   .portal-nav button { padding: 10px 4px; gap: 5px; font-size: 12.5px; }
   .portal-nav button svg { width: 17px; height: 17px; }
   .seg .seg-row select, .seg .seg-row input.seg-find { flex: 1 1 100%; }
-  .seg-chips { flex-wrap: nowrap; overflow-x: auto; }
+  .seg-filters > * { min-width: 0; }
+  .seg-chips { flex-wrap: nowrap; overflow-x: auto; min-width: 0; }
+  .seg-row .seg-chips { flex: 1 1 100%; }
   .seg-chips button { flex: none; }
   .seg-view { display: block; }
   .seg .seg-view select { width: 100%; margin-bottom: 12px; }

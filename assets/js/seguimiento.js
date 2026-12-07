@@ -97,22 +97,22 @@ async function segRender() {
   }
   if (!seg.active || seg.draft || seg.pick) return;
   const years = [...new Set(seg.rows.map(x => segGet(x, "FECHA EMISION").slice(0, 4)))].filter(y => y >= "2019" && y <= iso().slice(0, 4)).sort().reverse();
-  const periods = { "": "Todas las fechas", today: "Hoy", week: "Últimos 7 días", month: "Este mes", last: "Mes pasado", ...Object.fromEntries(years.map(y => ["y" + y, "Año " + y])), range: "Elegir fechas…" };
+  seg.periods = { "": "Todas", day: "Un día", range: "Rango de fechas", today: "Hoy", week: "Últimos 7 días", month: "Este mes", last: "Mes pasado", ...Object.fromEntries(years.map(y => ["y" + y, y])) };
   page.innerHTML = `<section class="inv seg"><div class="inv-head"><div><h1>Seguimiento</h1><p id="seg-count"></p></div><button class="button" onclick="segPick()">Registrar servicio</button></div>
     <div class="seg-filters"><div class="seg-chips" id="seg-groups"></div>
       <div class="seg-row"><input id="seg-search" class="seg-find" aria-label="Buscar en seguimiento" placeholder="Buscar empresa, placa, factura, cotización o cualquier dato" value="${esc(seg.search)}" oninput="segFilter('search',this.value)">
       <select id="seg-account" aria-label="Hoja o empresa" onchange="segFilter('account',this.value)"></select>
-      <select aria-label="Fechas" id="seg-period" onchange="segFilter('period',this.value)">${Object.entries(periods).map(([k, label]) => `<option value="${k}" ${k === seg.period ? "selected" : ""}>${label}</option>`).join("")}</select>
-      <span id="seg-range" ${seg.period === "range" ? "" : "hidden"}><label>Desde <input type="date" id="seg-from" value="${seg.from}" onchange="segFilter('from',this.value)"></label><label>Hasta <input type="date" id="seg-to" value="${seg.to}" onchange="segFilter('to',this.value)"></label></span>
-      <button class="button outline" id="seg-clear" onclick="segClear()">Limpiar</button></div></div>
+      <button class="button outline" id="seg-clear" onclick="segClear()">Limpiar</button></div>
+      <div class="seg-row"><b class="seg-label">Fecha</b><div class="seg-chips" id="seg-periods"></div><span id="seg-range"><label><span id="seg-from-label"></span><input type="date" id="seg-from" aria-label="Fecha inicial" value="${seg.from}" onchange="segFilter('from',this.value)"></label><label id="seg-to-box">Hasta <input type="date" id="seg-to" aria-label="Fecha final" value="${seg.to}" onchange="segFilter('to',this.value)"></label></span></div></div>
     <div class="seg-view"><div class="cz-tabs" role="tablist" id="seg-tabs"></div><select aria-label="Columnas" onchange="segColumnsView(this.value)"><option value="">Todas las columnas</option><option value="principales" ${seg.brief ? "selected" : ""}>Solo principales</option></select></div><div id="seg-list"></div></section>`;
   segList();
 }
 function segFilter(key, value) {
   seg[key] = value; seg.limit = 100;
   if (key === "group") seg.account = "";
-  if (key === "period") document.getElementById("seg-range").hidden = value !== "range";
+  if (value === "day" && key === "period" && !seg.from) document.getElementById("seg-from").value = seg.from = iso();
   segList();
+  if (key === "period" && /^(day|range)$/.test(value)) document.getElementById("seg-from").focus();
 }
 function segClear() { Object.assign(seg, { group: "", account: "", period: "", from: "", to: "", search: "", tab: "all", limit: 100 }); segRender(); }
 function segColumnsView(value) { seg.brief = !!value; localStorage.setItem("lexsan_seguimiento_vista", value); segList(); }
@@ -120,7 +120,8 @@ function segColumnsView(value) { seg.brief = !!value; localStorage.setItem("lexs
 function segSpan() {
   const today = iso(), month = today.slice(0, 7), shift = days => { const d = new Date(today + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10); };
   const last = shift(-Number(today.slice(8))).slice(0, 7);
-  if (seg.period === "range") return (seg.from || seg.to) && [seg.from || "0", seg.to || "9"];
+  if (seg.period === "day") return seg.from && [seg.from, seg.from];
+  if (seg.period === "range") return (seg.from || seg.to) && [seg.from || "0", seg.to || "9"].sort();
   if (seg.period[0] === "y") return [seg.period.slice(1) + "-01-01", seg.period.slice(1) + "-12-31"];
   return { today: [today, today], week: [shift(-6), today], month: [month + "-01", month + "-31"], last: [last + "-01", last + "-31"] }[seg.period];
 }
@@ -142,6 +143,10 @@ function segList() {
   const groups = tally(dated, segGroup), accounts = tally(inGroup, x => segGet(x, "CUENTA"));
   if (seg.account && !accounts.has(seg.account)) accounts.set(seg.account, 0);
   document.getElementById("seg-groups").innerHTML = [["", "Todas", dated.length], ...Object.entries(segGroups).map(([k, [label]]) => [k, label, groups.get(k) || 0])].map(([k, label, n]) => `<button aria-pressed="${seg.group === k}" onclick="segFilter('group','${k}')">${label} <small>${n}</small></button>`).join("");
+  document.getElementById("seg-periods").innerHTML = Object.entries(seg.periods).map(([k, label]) => `<button aria-pressed="${seg.period === k}" onclick="segFilter('period','${k}')">${label}</button>`).join("");
+  document.getElementById("seg-range").hidden = !/^(day|range)$/.test(seg.period);
+  document.getElementById("seg-to-box").hidden = seg.period !== "range";
+  document.getElementById("seg-from-label").textContent = seg.period === "range" ? "Desde" : "Día";
   document.getElementById("seg-account").innerHTML = `<option value="">Todas las hojas</option>${[...accounts].sort((a, b) => a[0].localeCompare(b[0])).map(([a, n]) => `<option value="${esc(a)}" ${a === seg.account ? "selected" : ""}>${esc(a)} (${n})</option>`).join("")}`;
   document.getElementById("seg-clear").hidden = !(seg.group || seg.account || seg.period || seg.search || seg.tab !== "all");
   document.getElementById("seg-tabs").innerHTML = Object.entries(segTabs).map(([id, label]) => `<button role="tab" aria-selected="${seg.tab === id}" class="${seg.tab === id ? "on" : ""}" onclick="seg.tab='${id}';seg.limit=100;segList()">${label} <small>${found.filter(segIn[id]).length}</small></button>`).join("");
