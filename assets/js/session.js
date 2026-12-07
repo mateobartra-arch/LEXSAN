@@ -280,7 +280,7 @@ async function startCloud() {
   box.innerHTML =
     '<div class="eyebrow">LEXSAN</div><h1>Iniciar sesión</h1><form id="login-form"><div class="field"><label>Correo</label><input id="login-email" type="email" autocomplete="username" required></div><div class="field"><label>Contraseña</label><input id="login-password" type="password" autocomplete="current-password" required></div><button class="button">Ingresar</button><p id="login-message" role="alert" style="margin-top:12px"></p></form>';
   try {
-    const { createFirebaseAdapter } = await import("./firebase-adapter.js");
+    const { createFirebaseAdapter } = await import("./firebase-adapter.js?v=mxdh5708");
     const adapter = await createFirebaseAdapter(cfg);
     LexStore.adapter = adapter;
     function showWorkspace(result) {
