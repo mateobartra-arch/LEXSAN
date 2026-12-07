@@ -1,5 +1,5 @@
 /* Inventario visual compartido. Las fotos se guardan aparte de los documentos. */
-const inv = { active: false, search: "", type: "", draft: null, original: null, file: null, preview: "", busy: false, photoBusy: false, urls: new Map() };
+const inv = { active: false, search: "", type: "", draft: null, original: null, file: null, preview: "", busy: false, photoBusy: false, urls: new Map(), watcher: null };
 const invCanEdit = () => LexSession.ready && LexSession.user?.active && ["gerencia", "administracion"].includes(LexSession.user.role);
 const invActor = () => ({ name: LexSession.user?.name || "Usuario local", uid: LexSession.user?.uid || "local" });
 const invPlace = x => x.zone ? `Zona ${x.zone} · Nivel ${x.level}` : "Sin ubicación (registro anterior)";
@@ -115,11 +115,16 @@ async function invPhoto(input) {
   try {
     if (!file.type.startsWith("image/")) throw Error("Selecciona una imagen.");
     if (file.size > 30 * 1024 * 1024) throw Error("La imagen supera los 30 MB. Selecciona una foto más pequeña.");
-    const bitmap = await createImageBitmap(file), scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    const bitmap = await createImageBitmap(file), scale = Math.min(1, 1000 / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement("canvas"); canvas.width = Math.round(bitmap.width * scale); canvas.height = Math.round(bitmap.height * scale);
     canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height); bitmap.close();
-    const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", .82));
-    if (!blob || blob.size >= 5 * 1024 * 1024) throw Error("No se pudo preparar la foto. Prueba con otra imagen.");
+    // Las fotos van en Firestore: se busca no pasar de 150 KB y las reglas rechazan más de 400 KB.
+    let blob;
+    for (const quality of [.8, .65, .5, .35]) {
+      blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", quality));
+      if (!blob || blob.size <= 150000) break;
+    }
+    if (!blob || blob.size > 400000) throw Error("No se pudo preparar la foto. Prueba con otra imagen.");
     inv.file = blob; if (inv.preview) URL.revokeObjectURL(inv.preview); inv.preview = URL.createObjectURL(blob);
     document.getElementById("inv-photo-preview").innerHTML = `<img class="inv-photo" src="${inv.preview}" alt="Foto seleccionada">`;
     document.getElementById("inv-error").textContent = "";
@@ -135,19 +140,29 @@ async function invSavePhoto(blob) {
   if (LexStore.mode !== "local") return LexStore.adapter.uploadInventoryPhoto(blob);
   const id = "local:" + crypto.randomUUID(); await invPhotoDB("put", id, blob); return id;
 }
-async function invLoadImages() {
-  for (const image of document.querySelectorAll("[data-inv-image]")) {
-    const path = image.dataset.invImage;
-    try {
-      if (!inv.urls.has(path)) {
-        let url;
-        if (path.startsWith("local:")) { const blob = await invPhotoDB("get", path); if (!blob) throw Error("Foto no disponible"); url = URL.createObjectURL(blob); }
-        else url = await LexStore.adapter.inventoryPhotoURL(path);
-        inv.urls.set(path, url);
-      }
-      if (image.isConnected) image.src = inv.urls.get(path);
-    } catch { image.alt = "No se pudo cargar la foto; vuelve a abrir la ficha para reintentar."; }
+/* Una foto nunca cambia: se descarga una vez por equipo y luego sale de este navegador. */
+async function invPhotoURL(path) {
+  let blob = await invPhotoDB("get", path).catch(() => null);
+  if (!blob) {
+    if (path.startsWith("local:")) throw Error("Foto no disponible");
+    blob = await LexStore.adapter.inventoryPhoto(path);
+    invPhotoDB("put", path, blob).catch(() => {});
   }
+  return URL.createObjectURL(blob);
+}
+async function invShowImage(image) {
+  const path = image.dataset.invImage;
+  try {
+    if (!inv.urls.has(path)) inv.urls.set(path, invPhotoURL(path));
+    image.src = await inv.urls.get(path);
+  } catch { inv.urls.delete(path); image.alt = "No se pudo cargar la foto; vuelve a abrir la ficha para reintentar."; }
+}
+function invLoadImages() {
+  inv.watcher?.disconnect();
+  inv.watcher = new IntersectionObserver((entries, watcher) => {
+    for (const entry of entries) if (entry.isIntersecting) { watcher.unobserve(entry.target); invShowImage(entry.target); }
+  }, { rootMargin: "300px" });
+  document.querySelectorAll("[data-inv-image]").forEach(image => inv.watcher.observe(image));
 }
 window.addEventListener("beforeunload", e => { if (invDirty() || inv.busy || inv.photoBusy) { e.preventDefault(); e.returnValue = ""; } });
 if (LexSession.ready) invNavigation();

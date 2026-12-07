@@ -9,8 +9,8 @@ Cotizador de LEXSAN (Arequipa). Desde el 28/11/2026 el portal muestra **solo cot
 Por pedido del usuario, el portal ahora tiene dos secciones: **Cotizaciones** e **Inventario**. Se conserva el cotizador sobre la hoja. El inventario permite foto desde cámara/galería, título, código opcional autogenerado, marca, camión compatible y descripción; cantidades por zona y nivel, entradas y salidas con motivo, fecha y usuario. Un producto agotado conserva su ficha. Gerencia y administración editan; técnicos solo consultan. No reactivar otros módulos heredados.
 
 - `assets/js/inventario.js`, `assets/css/inventario.css`: interfaz y fotos; `assets/js/inventory-domain.js`: movimientos y ubicaciones.
-- Las fotos locales se guardan en IndexedDB. En producción van a Firebase Storage bajo `organizations/lexsan/inventory-photos/`; Firestore conserva la referencia. Las fotos no están incluidas en el respaldo JSON local.
-- Antes de publicar esta función se necesita desplegar **storage:rules** además de hosting, con la autorización habitual. Verificar cámara y subida real desde el celular antes del conteo; las pruebas locales no verifican el servicio de Storage de producción.
+- Las fotos van en Firestore, no en Storage (decisión del 07/12/2026: Storage no está activado y exige el plan Blaze con tarjeta). Cada foto es un documento aparte en `organizations/lexsan/inventoryPhotos/`, reducida a 1000 px y unos 150 KB (las reglas rechazan más de 400 KB); la ficha guarda la ruta en `imagePath`. Cada equipo la descarga una vez y la conserva en IndexedDB, donde también están las fotos del modo local. No están incluidas en el respaldo JSON.
+- Publicar las fotos requiere desplegar **firestore:rules** antes que hosting, con la autorización habitual, y luego probar cámara y subida real desde el celular. `storage.rules` queda sin uso.
 - Prueba de interfaz: `node tests/inventario.cjs` con el servidor local y Edge. `npm test` incluye reglas de movimientos del inventario.
 - No hay descuento automático al cotizar: las entradas/salidas se registran explícitamente en Inventario. Las cantidades por ubicación y el total se guardan juntos, con el control de revisiones existente.
 

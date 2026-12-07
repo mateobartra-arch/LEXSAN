@@ -6,7 +6,7 @@ const {
   assertFails,
   assertSucceeds,
 } = require("@firebase/rules-unit-testing");
-const { doc, setDoc, getDoc, runTransaction, serverTimestamp } = require("firebase/firestore");
+const { Bytes, deleteDoc, doc, setDoc, getDoc, runTransaction, serverTimestamp } = require("firebase/firestore");
 let env;
 before(async () => {
   env = await initializeTestEnvironment({
@@ -114,4 +114,16 @@ test("private quote catalogue and client sequences require office access", async
     const d=await tx.get(ref);tx.set(ref,{last:d.data().last+1});
   }));}));
   if((await getDoc(sequence)).data().last!==32) throw Error("Sequence collision");
+});
+test("inventory photos: office creates small images, members read, nobody changes them", async () => {
+  const photo = (uid, size) => ({ image: Bytes.fromUint8Array(new Uint8Array(size)), createdBy: uid, createdAt: serverTimestamp() });
+  const at = (uid, id) => doc(env.authenticatedContext(uid).firestore(), "organizations/lexsan/inventoryPhotos/" + id);
+  await assertSucceeds(setDoc(at("admin", "a"), photo("admin", 150000)));
+  await assertFails(setDoc(at("admin", "b"), photo("admin", 400001)));
+  await assertFails(setDoc(at("tech", "c"), photo("tech", 1000)));
+  await assertFails(setDoc(at("outsider", "d"), photo("outsider", 1000)));
+  await assertSucceeds(getDoc(at("tech", "a")));
+  await assertFails(getDoc(at("outsider", "a")));
+  await assertFails(setDoc(at("admin", "a"), photo("admin", 1000)));
+  await assertFails(deleteDoc(at("admin", "a")));
 });

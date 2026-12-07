@@ -1,7 +1,6 @@
 import { reserveWithRetry } from "./sequence-retry.mjs";
 /* Entity revisions prevent silent last-writer-wins overwrites. */
 import { initializeApp } from "firebase/app";
-import { getStorage, ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import {
   getAuth,
   setPersistence,
@@ -22,6 +21,7 @@ import {
   serverTimestamp,
   onSnapshot,
   deleteDoc,
+  Bytes,
 } from "firebase/firestore";
 
 export async function createFirebaseAdapter(config) {
@@ -128,13 +128,24 @@ export async function createFirebaseAdapter(config) {
   return {
     async uploadInventoryPhoto(blob) {
       if (!user || !["gerencia", "administracion"].includes(user.role)) throw Error("Sin permiso para subir fotos.");
-      const filePath = prefix + "/inventory-photos/" + crypto.randomUUID() + ".jpg";
-      await uploadBytes(ref(getStorage(app), filePath), blob, { contentType: "image/jpeg" });
-      return filePath;
+      const photoPath = prefix + "/inventoryPhotos/" + crypto.randomUUID();
+      const image = Bytes.fromUint8Array(new Uint8Array(await blob.arrayBuffer()));
+      // Con transacción, sin conexión da error en vez de quedarse esperando.
+      try {
+        await runTransaction(firestore, async tx => {
+          tx.set(doc(firestore, photoPath), { image, createdBy: auth.currentUser.uid, createdAt: serverTimestamp() });
+        });
+      } catch (error) {
+        console.error(error);
+        throw Error(error.code === "permission-denied" ? "Firebase no permitió guardar la foto. Avisa a administración." : "No se pudo guardar la foto. Revisa la conexión e inténtalo de nuevo.");
+      }
+      return photoPath;
     },
-    async inventoryPhotoURL(filePath) {
-      if (!user || !filePath.startsWith(prefix + "/inventory-photos/")) throw Error("Foto no válida.");
-      return getDownloadURL(ref(getStorage(app), filePath));
+    async inventoryPhoto(photoPath) {
+      if (!user || !photoPath.startsWith(prefix + "/inventoryPhotos/")) throw Error("Foto no válida.");
+      const snapshot = await getDoc(doc(firestore, photoPath));
+      if (!snapshot.exists()) throw Error("Foto no disponible.");
+      return new Blob([snapshot.data().image.toUint8Array()], { type: "image/jpeg" });
     },
     async login(email, password) {
       const { user: account } = await signInWithEmailAndPassword(auth, email, password);

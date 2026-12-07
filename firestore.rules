@@ -26,6 +26,14 @@ service cloud.firestore {
    allow update: if office(org) && nextVersion() && validStock() && request.resource.data.payload.code == resource.data.payload.code;
    allow delete: if false;
   }
+  // Fotos del inventario, ya reducidas por el portal. No se modifican ni se borran.
+  match /organizations/{org}/inventoryPhotos/{id} {
+   allow read: if allowed(org);
+   allow create: if office(org) && request.resource.data.keys().hasOnly(['image','createdBy','createdAt'])
+    && request.resource.data.image is bytes && request.resource.data.image.size() > 0 && request.resource.data.image.size() <= 400000
+    && request.resource.data.createdBy == request.auth.uid && request.resource.data.createdAt == request.time;
+   allow update, delete: if false;
+  }
   match /organizations/{org}/expenses/{id} {
    function validExpense() {
     let p = request.resource.data.payload;

@@ -54,6 +54,24 @@ const assert = require('node:assert/strict');
     await page.getByRole('button', { name: 'Volver al inventario', exact: true }).click();
     await page.getByRole('button', { name: 'Cotizaciones', exact: true }).click();
     assert.equal(await page.getByRole('heading', { name: 'Nueva cotización', exact: true }).count(), 1);
+    // Nube simulada: la foto grande se reduce, se sube una vez y se descarga una sola vez por equipo.
+    const cloud = await page.evaluate(async () => {
+      const c = document.createElement('canvas'); c.width = 3000; c.height = 4000; const x = c.getContext('2d');
+      for (let i = 0; i < 4000; i++) { x.fillStyle = `hsl(${i * 37 % 360} 60% ${20 + i % 60}%)`; x.fillRect(i * 71 % 3000, i * 113 % 4000, 90, 90); }
+      const big = await new Promise(r => c.toBlob(r, 'image/jpeg', .95));
+      invGo(true); invEdit(-1);
+      await invPhoto({ files: [new File([big], 'celular.jpg', { type: 'image/jpeg' })] });
+      const reduced = inv.file, bitmap = await createImageBitmap(reduced), photos = new Map(); let downloads = 0;
+      LexStore.mode = 'firebase';
+      LexStore.adapter = { uploadInventoryPhoto: async b => { photos.set('nube/1', b); return 'nube/1'; }, inventoryPhoto: async p => { downloads++; return photos.get(p); } };
+      const path = await invSavePhoto(reduced), shown = [];
+      for (let i = 0; i < 2; i++) { inv.urls.clear(); const image = new Image(); image.dataset.invImage = path; await invShowImage(image); await image.decode(); shown.push(image.naturalWidth); await new Promise(r => setTimeout(r, 200)); }
+      LexStore.mode = 'local'; LexStore.adapter = null; inv.file = null; invGo(false);
+      return { original: big.size, size: reduced.size, width: bitmap.width, height: bitmap.height, downloads, shown };
+    });
+    console.log('Foto de celular simulada:', cloud);
+    assert.ok(cloud.size <= 400000 && cloud.height === 1000 && cloud.width === 750);
+    assert.equal(cloud.downloads, 1); assert.deepEqual(cloud.shown, [750, 750]);
     await page.evaluate(() => { LexSession.user.role = 'tecnico'; });
     await page.getByRole('button', { name: 'Inventario', exact: true }).click();
     assert.equal(await page.getByRole('button', { name: 'Registrar producto', exact: true }).count(), 0);
