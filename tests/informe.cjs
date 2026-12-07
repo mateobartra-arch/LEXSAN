@@ -1,0 +1,116 @@
+const { chromium } = require('playwright');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+// Informe técnico final de Supermix: plantillas, edición, hallazgo opcional, fotos fijas, copia y PDF. Datos ficticios.
+(async () => {
+  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 950 }, acceptDownloads: true });
+    const errors = []; page.on('pageerror', e => errors.push(e.message));
+    await page.addInitScript(() => { window.showDirectoryPicker = undefined; });
+    await page.goto('http://127.0.0.1:4173');
+    await page.evaluate(() => {
+      db.clients.unshift({ id: '20999999991', type: 'ruc', name: 'CLIENTE PRUEBA SUPERMIX' });
+      db.quoteLibrary = { issuers: [{ id: 'pn', name: 'EMISOR DE PRUEBA', ruc: '10000000001', lastNumber: 5000, lines: [] }], profiles: { '20999999991': { segment: 'supermix', issuer: 'pn', contacts: ['Ing. Uno', 'Ing. Dos'] } } };
+      save(); czRender();
+    });
+    fs.mkdirSync('test-results', { recursive: true });
+    await page.screenshot({ path: 'test-results/inf-inicio.png' });
+    const download = async name => {
+      const [file] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.getByRole('button', { name: '↓ Descargar PDF' }).click()]);
+      await file.saveAs('test-results/' + name);
+      await page.waitForFunction(() => !czExporting);
+      return file.suggestedFilename();
+    };
+    const pages = name => (fs.readFileSync('test-results/' + name, 'latin1').match(/\/Type \/Page\b(?!s)/g) || []).length;
+    const series = await page.evaluate(() => quoteSeriesMinimum({ quote: { issuerId: 'pn' }, clientId: '20999999991' }, false));
+
+    // Abrir y volver no deja un informe vacío.
+    const card = page.getByRole('button', { name: /Informe técnico Supermix/ });
+    await card.click();
+    assert.match(await page.locator('#inf-number').inputValue(), /^1000-\d\d$/);
+    await page.getByRole('button', { name: '← Volver' }).click();
+    assert.equal(await page.evaluate(() => db.tickets.filter(t => t.report).length), 0);
+
+    // Plantilla: llena el contenido, no el código.
+    await card.click();
+    await page.locator('#inf-template').selectOption('rad-int');
+    assert.equal(await page.locator('.inf-table tbody tr').count(), 2);
+    assert.equal(await page.locator('.inf-code .inf-text').first().innerText(), '');
+    await page.locator('.inf-code .inf-text').first().fill('LX 11.22-3');
+    await page.locator('#inf-unit').fill('SMIX-001');
+    await page.locator('#cz-contact').fill('Ing. Uno');
+    assert.equal(await page.locator('.inf-unit').first().innerText(), 'SMIX-001');
+
+    // Hallazgo: vacío no se imprime; se quita y se vuelve a agregar sin perder lo escrito.
+    const printed = () => page.evaluate(() => czSheets(czCurrent(), 'pdf'));
+    assert.doesNotMatch(await printed(), /Hallazgo/);
+    await page.locator('.inf-finding .inf-text').first().fill('Fuga en la arista');
+    assert.match(await printed(), /Hallazgo.*Fuga en la arista/s);
+    await page.getByRole('button', { name: 'Quitar la columna Hallazgo' }).click();
+    assert.equal(await page.locator('.inf-finding').count(), 0);
+    assert.doesNotMatch(await printed(), /Hallazgo|Fuga en la arista/);
+    await page.getByRole('button', { name: '＋ Hallazgo' }).click();
+    assert.equal(await page.locator('.inf-finding .inf-text').first().innerText(), 'Fuga en la arista');
+
+    // Cambiar de plantilla con algo escrito a mano pide confirmación.
+    page.once('dialog', d => d.dismiss());
+    await page.locator('#inf-template').selectOption('enfriador');
+    assert.equal(await page.locator('.inf-table tbody tr').count(), 2);
+
+    // Fotos de cualquier forma: todos los espacios miden igual y la hoja no cambia.
+    const shot = (w, h) => page.evaluate(([w, h]) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.fillStyle = '#4b7'; x.fillRect(0, 0, w, h); x.lineWidth = 20; x.strokeRect(0, 0, w, h); return c.toDataURL('image/png').split(',')[1]; }, [w, h]);
+    const photo = async (name, w, h) => ({ name, mimeType: 'image/png', buffer: Buffer.from(await shot(w, h), 'base64') });
+    const height = () => page.evaluate(() => [...document.querySelectorAll('.inf-photos')].map(e => e.offsetHeight));
+    assert.deepEqual(await height(), [1123]);
+    await page.getByLabel('Agregar foto 1', { exact: true }).setInputFiles([await photo('a.png', 1600, 500), await photo('b.png', 500, 1600), await photo('c.png', 120, 90)]);
+    await page.waitForFunction(() => document.querySelectorAll('.inf-photo img').length === 3 && [...document.querySelectorAll('.inf-photo img')].every(i => i.naturalWidth));
+    assert.deepEqual(await height(), [1123]);
+    assert.deepEqual(await page.evaluate(() => [...new Set([...document.querySelectorAll('.inf-photo')].map(e => e.offsetWidth + 'x' + e.offsetHeight))]), ['334x232']);
+    assert.ok(await page.evaluate(() => [...document.querySelectorAll('.inf-photo img')].every(i => Math.abs(i.offsetWidth / i.offsetHeight - i.naturalWidth / i.naturalHeight) < .05)), 'sin deformar');
+    await page.getByLabel('Descripción de la foto 2', { exact: true }).fill('Prueba final');
+    await page.getByRole('button', { name: 'Mover foto 2 antes' }).click();
+    assert.equal(await page.getByLabel('Descripción de la foto 1', { exact: true }).inputValue(), 'Prueba final');
+    await page.screenshot({ path: 'test-results/inf-hoja.png', fullPage: true });
+    assert.match(await download('inf-corto.pdf'), /^INFORME TECNICO FINAL Nº1000-\d\d Mantenimiento y reparación de radiador de H2O e intercooler SMIX-001 - CLIENTE PRUEBA SUPERMIX - Ing\. Uno\.pdf$/);
+    assert.equal(pages('inf-corto.pdf'), 3);
+
+    // Texto largo y siete fotos: pasan a otras hojas A4, sin perder ningún punto.
+    await page.getByLabel('Agregar foto 4', { exact: true }).setInputFiles(await Promise.all([4, 5, 6, 7].map(n => photo(n + '.png', 800, 600))));
+    await page.waitForFunction(() => document.querySelectorAll('.inf-photo img').length === 7);
+    assert.deepEqual(await height(), [1123, 1123]);
+    const layout = await page.evaluate(async () => {
+      const t = czCurrent(); t.report.steps = Array.from({ length: 45 }, (_, i) => 'Paso ' + (i + 1) + ' del procedimiento de prueba.').join('\n'); save();
+      const host = document.createElement('div'); host.className = 'cz-export'; host.innerHTML = czSheets(t, 'pdf'); document.body.append(host);
+      await infLayout(host);
+      const steps = [...host.querySelectorAll('.inf-report ol')];
+      const result = { steps: steps.flatMap(o => [...o.children].map(li => li.textContent)).length, starts: steps.map(o => o.start), counts: steps.map(o => o.children.length), end: host.querySelectorAll('.inf-end').length, heights: [...new Set([...host.querySelectorAll('.sheet')].map(s => s.offsetHeight))], clipped: [...host.querySelectorAll('.inf-body')].filter(b => b.scrollHeight > b.clientHeight + 1).length, last: [...host.querySelectorAll('.inf-page')].at(-1).textContent };
+      host.remove(); return result;
+    });
+    assert.equal(layout.steps, 45); assert.equal(layout.end, 1); assert.equal(layout.clipped, 0);
+    assert.deepEqual(layout.heights, [1123]);
+    assert.equal(layout.starts[1], layout.counts[0] + 1);
+    assert.match(layout.last, /^Página (\d) de \1$/);
+    await download('inf-largo.pdf');
+    assert.equal(pages('inf-largo.pdf'), Number(/\d/.exec(layout.last)[0]));
+
+    // Se conserva al recargar. La copia mantiene el texto y deja en blanco unidad, códigos y fotos.
+    await page.reload();
+    await page.getByRole('tab', { name: /Informes/ }).click();
+    assert.equal(await page.locator('.cz-list tbody tr').count(), 1);
+    await page.getByRole('button', { name: 'Abrir' }).click();
+    await page.waitForFunction(() => [...document.querySelectorAll('.inf-photo img')].filter(i => i.naturalWidth).length === 7);
+    await page.getByRole('button', { name: '← Volver' }).click();
+    await page.getByRole('button', { name: 'Copiar' }).click();
+    const copy = await page.evaluate(() => { const t = czCurrent(); return [t.report.number.split('-')[0], t.serial, t.report.figures.length, t.report.rows.map(r => r.code).join(''), t.report.steps.split('\n').length]; });
+    assert.deepEqual(copy, ['1001', '', 0, '', 45]);
+    await page.getByRole('button', { name: '← Volver' }).click();
+    // Los informes no mueven la numeración de las cotizaciones.
+    assert.equal(await page.evaluate(() => quoteSeriesMinimum({ quote: { issuerId: 'pn' }, clientId: '20999999991' }, false)), series);
+    page.once('dialog', d => d.accept());
+    await page.getByRole('button', { name: 'Eliminar' }).click();
+    await page.waitForFunction(() => !db.tickets.some(t => t.report));
+    assert.deepEqual(errors, []);
+    console.log('PASS: informe Supermix con plantillas, hallazgo opcional, fotos fijas, varias hojas, copia y PDF.');
+  } finally { await browser.close(); }
+})().catch(e => { console.error(e); process.exitCode = 1; });

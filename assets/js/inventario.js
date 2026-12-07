@@ -109,22 +109,27 @@ async function invMove(type, form) {
   } catch (error) { form.querySelector(".inv-error").textContent = error.message; }
   finally { inv.busy = false; button.disabled = false; }
 }
+/* Reduce una foto para guardarla en Firestore. La usan el inventario y los informes. */
+async function invReduce(file) {
+  if (!file.type.startsWith("image/")) throw Error("Selecciona una imagen.");
+  if (file.size > 30 * 1024 * 1024) throw Error("La imagen supera los 30 MB. Selecciona una foto más pequeña.");
+  const bitmap = await createImageBitmap(file), scale = Math.min(1, 1000 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas"); canvas.width = Math.round(bitmap.width * scale); canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height); bitmap.close();
+  // Las fotos van en Firestore: se busca no pasar de 150 KB y las reglas rechazan más de 400 KB.
+  let blob;
+  for (const quality of [.8, .65, .5, .35]) {
+    blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", quality));
+    if (!blob || blob.size <= 150000) break;
+  }
+  if (!blob || blob.size > 400000) throw Error("No se pudo preparar la foto. Prueba con otra imagen.");
+  return blob;
+}
 async function invPhoto(input) {
   const file = input.files[0]; if (!file || inv.busy || inv.photoBusy) return;
   inv.photoBusy = true;
   try {
-    if (!file.type.startsWith("image/")) throw Error("Selecciona una imagen.");
-    if (file.size > 30 * 1024 * 1024) throw Error("La imagen supera los 30 MB. Selecciona una foto más pequeña.");
-    const bitmap = await createImageBitmap(file), scale = Math.min(1, 1000 / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement("canvas"); canvas.width = Math.round(bitmap.width * scale); canvas.height = Math.round(bitmap.height * scale);
-    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height); bitmap.close();
-    // Las fotos van en Firestore: se busca no pasar de 150 KB y las reglas rechazan más de 400 KB.
-    let blob;
-    for (const quality of [.8, .65, .5, .35]) {
-      blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", quality));
-      if (!blob || blob.size <= 150000) break;
-    }
-    if (!blob || blob.size > 400000) throw Error("No se pudo preparar la foto. Prueba con otra imagen.");
+    const blob = await invReduce(file);
     inv.file = blob; if (inv.preview) URL.revokeObjectURL(inv.preview); inv.preview = URL.createObjectURL(blob);
     document.getElementById("inv-photo-preview").innerHTML = `<img class="inv-photo" src="${inv.preview}" alt="Foto seleccionada">`;
     document.getElementById("inv-error").textContent = "";

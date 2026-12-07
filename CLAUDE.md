@@ -14,6 +14,14 @@ Por pedido del usuario, el portal ahora tiene dos secciones: **Cotizaciones** e 
 - Prueba de interfaz: `node tests/inventario.cjs` con el servidor local y Edge. `npm test` incluye reglas de movimientos del inventario.
 - No hay descuento automático al cotizar: las entradas/salidas se registran explícitamente en Inventario. Las cantidades por ubicación y el total se guardan juntos, con el control de revisiones existente.
 
+### Informe técnico final de Supermix (07/12/2026)
+
+Quinta tarjeta de la pantalla de cotizaciones, solo para Supermix. Misma dinámica: se escribe sobre la hoja y se descarga el PDF. Portada, hoja desde Objetivo y hojas de fotos con seis espacios fijos; sin firmas. Es un ticket con `kind: "informe"` y los datos en `report`; no usa `quote.number`, así que no mueve la numeración de cotizaciones. El número del informe se propone y se puede cambiar (arranca en 1000, por confirmar con el taller).
+
+- `assets/js/informe.js` (plantillas en `infTemplates`, solo redacción técnica) y `assets/css/informe.css`. Prueba: `node tests/informe.cjs`.
+- El código de cada componente siempre se escribe a mano. La columna Hallazgo se agrega o se quita; lo vacío no sale en el PDF.
+- Las fotos usan el mismo guardado que el inventario (`inventoryPhotos`) y van en `report.figures`: `store.js` vacía todo campo llamado `photos`.
+
 - HTML, CSS y JavaScript sin framework. Scripts clásicos con funciones globales y manejadores `onclick` en línea; no es una SPA con módulos.
 - Firebase 12: Authentication (correo y contraseña), Firestore y Storage. Proyecto `lexsan-portal`.
 - esbuild empaqueta solo `firebase-adapter.js` y `client-file-reader.js`; el resto se copia tal cual a `dist/`.

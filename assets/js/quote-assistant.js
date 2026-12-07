@@ -364,7 +364,7 @@ function removeQuotePhoto(index) {
 }
 document.addEventListener("paste", async event => {
   const t = ticket(modal);
-  if (!t || t.status !== "evaluacion" || !document.querySelector(".quote-workspace")) return;
+  if (!t || t.report || t.status !== "evaluacion" || !document.querySelector(".quote-workspace")) return;
   const files = [...(event.clipboardData?.items || [])].filter(i => i.kind === "file" && i.type.startsWith("image/")).map(i => i.getAsFile()).filter(Boolean);
   if (!files.length) return;
   event.preventDefault();
