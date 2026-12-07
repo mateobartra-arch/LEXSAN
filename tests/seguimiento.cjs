@@ -49,6 +49,22 @@ const fs = require('node:fs');
     await page.getByRole('button', { name: 'Limpiar' }).click(); await page.locator('.seg-table').waitFor(); assert.equal(await count(), 100);
     await page.locator('#seg-search').fill('abc-123 mantenimiento');
 
+    // Tablero: indicadores con los mismos filtros; cada uno lleva a sus registros. No suma repetidos ni montos dudosos.
+    await page.getByRole('button', { name: 'Limpiar' }).click(); await page.locator('.seg-table').waitFor();
+    await page.getByRole('button', { name: 'Tablero' }).click(); await page.locator('.board-tiles').waitFor();
+    const tile = name => page.locator('.board-tile', { has: page.locator('span', { hasText: name }) });
+    assert.match(await tile('Monto registrado').innerText(), /690\.00/); assert.match(await tile('Por cobrar').innerText(), /590\.00/);
+    assert.deepEqual(await page.evaluate(() => [[26000, '', 2600], [11800, '', 10000], [67795, '', '']].map(([d, t, s]) => segOdd(segNew({ 'PRECIO CON DESCUENTO': d, TOTAL: t, 'SUBTOTAL SIN IGV': s })))), [true, false, true]);
+    await page.locator('#seg-groups').getByRole('button', { name: /^Ingresos/ }).click(); assert.match(await tile('Por cobrar').innerText(), /0\.00/);
+    await page.locator('#seg-groups').getByRole('button', { name: /^Todas/ }).click();
+    await page.getByRole('button', { name: /^Noviembre 2026/ }).click(); assert.match(await tile('Monto registrado').innerText(), /2 registros/);
+    assert.equal(await page.locator('.board-columns button').count(), 30);
+    await page.locator('.board-card', { hasText: 'Quiénes deben más' }).getByRole('button').first().click(); await page.locator('.seg-table').waitFor();
+    assert.equal(await count(), 1); assert.match(await cell(0, 'EMPRESA'), /EMPRESA UNO/);
+    await page.getByRole('button', { name: 'Limpiar' }).click(); await page.locator('.seg-table').waitFor();
+    await page.getByRole('button', { name: 'Tablero' }).click(); await page.locator('.board-card', { hasText: 'antigüedad' }).getByRole('button').filter({ hasText: '590' }).click(); await page.locator('.seg-table').waitFor(); assert.equal(await count(), 1);
+    await page.getByRole('button', { name: 'Limpiar' }).click(); await page.locator('.seg-table').waitFor(); await page.locator('#seg-search').fill('abc-123 mantenimiento');
+
     // Editar: lo que no se toca queda igual; pagado y entregado.
     await page.getByRole('button', { name: 'EMPRESA UNO SAC' }).click();
     assert.equal(await page.locator('.seg-form [id^="seg-"]:is(input,textarea)').count(), 34);

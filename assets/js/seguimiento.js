@@ -17,13 +17,16 @@ const segGroups = { supermix: ["Supermix", /SUPERMIX/], raciemsa: ["Raciemsa", /
 const segGroup = x => x.group ||= Object.keys(segGroups).find(k => segGroups[k][1].test(segGet(x, "CUENTA"))) || "empresa";
 const segMain = ["FECHA EMISION", "EMPRESA", "DESCRIPCION", "PLACA", "COD", "PROFORMA / COTIZACION", "N° FACTURA", "SUBTOTAL SIN IGV", "TOTAL", "ESTADO", "FECHA PAGO", "ESTADO EQUIPO", "FECHA ENTREGA"];
 const segMonths = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
-const seg = { active: false, tab: "all", group: "", account: "", period: "", from: "", to: "", search: "", brief: localStorage.getItem("lexsan_seguimiento_vista") === "principales", pick: null, limit: 100, history: null, edited: new Map(), revisions: new Map(), rows: [], draft: null, busy: false, stop: null, loading: null, error: "" };
+const seg = { active: false, tab: "all", group: "", account: "", period: "", from: "", to: "", search: "", board: false, brief: localStorage.getItem("lexsan_seguimiento_vista") === "principales", pick: null, limit: 100, history: null, edited: new Map(), revisions: new Map(), rows: [], draft: null, busy: false, stop: null, loading: null, error: "" };
 const segGet = (x, column) => x.v[segAt[column]] ?? "";
 const segLetters = (x, column) => String(segGet(x, column)).toUpperCase().replace(/[^A-Z]/g, "");
 const segOwes = x => /^(P\.? ?PAGO|PENDIENTE|VENCIDO)/.test(segGet(x, "ESTADO"));
 const segInShop = x => !segGet(x, "FECHA ENTREGA") && (/TLR|TALLER|^ETL/.test(segLetters(x, "ESTADO EQUIPO")) || /^(ETL|ENT?TL)/.test(segLetters(x, "ESTADO")));
 const segIn = { all: () => true, shop: x => !x.r && segInShop(x), due: x => !x.r && segOwes(x), paid: x => /^CANCELADO/.test(segGet(x, "ESTADO")), review: x => !!x.r };
 const segAmount = x => ["PRECIO CON DESCUENTO", "TOTAL", "PRECIO", "SUBTOTAL SIN IGV"].map(c => segGet(x, c)).find(n => typeof n === "number" && n > 0) || 0;
+// Un monto de 10 000 o más que ninguna otra columna respalda suele ser un error de digitación: no se suma.
+const segOdd = x => { const n = segAmount(x); return n >= 1e4 && ["PRECIO CON DESCUENTO", "TOTAL", "PRECIO", "SUBTOTAL SIN IGV"].map(c => segGet(x, c)).filter(v => typeof v === "number" && v / n > .75 && v / n < 1.25).length < 2; };
+const segCounted = x => x.odd || x.skip ? 0 : segAmount(x);
 const segFold = s => String(s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 /* ---------- Datos ---------- */
@@ -57,18 +60,24 @@ function segMerge() {
   const seen = new Map();
   seg.names = new Map(); // RUC → empresa, para las filas que solo tienen el RUC
   for (const x of seg.rows) {
-    x.find = segFold(x.v.join(" ")); x.twice = false;
+    x.find = segFold(x.v.join(" ")); x.twice = x.skip = false; x.odd = segOdd(x);
     if (segGet(x, "EMPRESA") && segGet(x, "RUC").length === 11 && !seg.names.has(segGet(x, "RUC"))) seg.names.set(segGet(x, "RUC"), segGet(x, "EMPRESA"));
     const invoice = String(segGet(x, "N° FACTURA")), ruc = segGet(x, "RUC");
     if (!/^[EFB]\w*-?\d/.test(invoice) || !ruc) continue;
     const k = invoice + "|" + ruc; if (!seen.has(k)) seen.set(k, []); seen.get(k).push(x);
   }
-  for (const list of seen.values()) if (new Set(list.map(x => segGet(x, "CUENTA"))).size > 1) list.forEach(x => { x.twice = true; });
+  for (const list of seen.values()) {
+    const sheets = new Map(); for (const x of list) sheets.set(segGet(x, "CUENTA"), (sheets.get(segGet(x, "CUENTA")) || 0) + (x.odd ? 0 : segAmount(x)));
+    if (sheets.size < 2) continue;
+    // En las sumas cuenta una sola hoja: la que tiene el monto más completo.
+    const [keep] = [...sheets].sort((a, b) => b[1] - a[1])[0];
+    list.forEach(x => { x.twice = true; x.skip = segGet(x, "CUENTA") !== keep; });
+  }
 }
 async function segStore(x) {
   if (LexStore.mode === "local") {
     const next = new Map(seg.edited).set(x.id, x);
-    localStorage.setItem(segLocalKey, JSON.stringify([...next.values()].map(({ find, twice, group, late, ...rest }) => rest)));
+    localStorage.setItem(segLocalKey, JSON.stringify([...next.values()].map(({ find, twice, group, late, odd, skip, ...rest }) => rest)));
   } else seg.revisions.set(x.id, await LexStore.adapter.saveService(x, seg.draft.revision));
   seg.edited.set(x.id, x);
 }
@@ -98,7 +107,7 @@ async function segRender() {
   if (!seg.active || seg.draft || seg.pick) return;
   const years = [...new Set(seg.rows.map(x => segGet(x, "FECHA EMISION").slice(0, 4)))].filter(y => y >= "2019" && y <= iso().slice(0, 4)).sort().reverse();
   seg.periods = { "": "Todas", day: "Un día", range: "Rango de fechas", today: "Hoy", week: "Últimos 7 días", month: "Este mes", last: "Mes pasado", ...Object.fromEntries(years.map(y => ["y" + y, y])) };
-  page.innerHTML = `<section class="inv seg"><div class="inv-head"><div><h1>Seguimiento</h1><p id="seg-count"></p></div><button class="button" onclick="segPick()">Registrar servicio</button></div>
+  page.innerHTML = `<section class="inv seg ${seg.board ? "seg-glass" : ""}"><div class="inv-head"><div><h1>${seg.board ? "Tablero" : "Seguimiento"}</h1><p id="seg-count"></p></div><div class="seg-headbuttons"><button class="button outline" onclick="boardToggle(${!seg.board})">${seg.board ? "Ver registros" : "Tablero"}</button><button class="button" onclick="segPick()">Registrar servicio</button></div></div>
     <div class="seg-filters"><div class="seg-chips" id="seg-groups"></div>
       <div class="seg-row"><input id="seg-search" class="seg-find" aria-label="Buscar en seguimiento" placeholder="Buscar empresa, placa, factura, cotización o cualquier dato" value="${esc(seg.search)}" oninput="segFilter('search',this.value)">
       <select id="seg-account" aria-label="Hoja o empresa" onchange="segFilter('account',this.value)"></select>
@@ -151,11 +160,12 @@ function segList() {
   document.getElementById("seg-clear").hidden = !(seg.group || seg.account || seg.period || seg.search || seg.tab !== "all");
   document.getElementById("seg-tabs").innerHTML = Object.entries(segTabs).map(([id, label]) => `<button role="tab" aria-selected="${seg.tab === id}" class="${seg.tab === id ? "on" : ""}" onclick="seg.tab='${id}';seg.limit=100;segList()">${label} <small>${found.filter(segIn[id]).length}</small></button>`).join("");
   const rows = found.filter(segIn[seg.tab]), shown = rows.slice(0, seg.limit);
-  document.getElementById("seg-count").textContent = `${rows.length.toLocaleString("en-US")} registros` + (seg.tab === "due" ? ` · ${czMoney(rows.reduce((sum, x) => sum + segAmount(x), 0))} según los montos anotados` : seg.tab === "review" ? " · pendientes antiguos del Excel: ábrelos, corrige el estado y guarda" : "");
+  document.getElementById("seg-count").textContent = `${rows.length.toLocaleString("en-US")} registros` + (seg.tab === "due" ? ` · ${czMoney(rows.reduce((sum, x) => sum + segCounted(x), 0))} según los montos anotados` : seg.tab === "review" ? " · pendientes antiguos del Excel: ábrelos, corrige el estado y guarda" : "");
+  if (seg.board) { document.getElementById("seg-count").textContent = "Pulsa un indicador o una barra para ver el detalle."; return boardRender(list, found, span); }
   const left = list.querySelector(".seg-table")?.scrollLeft || 0;
   const columns = seg.brief ? segMain : segColumns, months = tally(rows, segMonth); let month = null;
   const cell = (x, c) => {
-    if (c === "EMPRESA") return `<td class="seg-company"><button class="${segGet(x, c) ? "" : "seg-guess"}">${esc(segGet(x, c) || segWho(x))}</button>${x.twice ? "<small>¿Repetido en otra hoja?</small>" : ""}${x.d ? "<small>Revisar fecha</small>" : ""}</td>`;
+    if (c === "EMPRESA") return `<td class="seg-company"><button class="${segGet(x, c) ? "" : "seg-guess"}">${esc(segGet(x, c) || segWho(x))}</button>${x.twice ? "<small>¿Repetido en otra hoja?</small>" : ""}${x.d ? "<small>Revisar fecha</small>" : ""}${x.odd ? "<small>Revisar monto</small>" : ""}</td>`;
     const text = esc(segShow(x, c));
     return `<td class="${segClass(c)}">${c === "ESTADO" && text ? `<span class="seg-state ${segOwes(x) ? "due" : segGet(x, c) === "CANCELADO" ? "paid" : ""}">${text}</span>` : segLong.has(c) && text ? `<div title="${text}">${text}</div>` : text}</td>`;
   };

@@ -31,6 +31,8 @@ Tercera sección, solo para gerencia y administración: reemplaza el Excel de in
 - Datos reales solo en `privado/seguimiento/` (`preparar.py` genera `historial.json`). El servidor local lo entrega como `seguimiento-local.json`; nunca se copia a `dist/`.
 - `r` marca pendientes antiguos por revisar y `d` fechas dudosas; se quitan al guardar la ficha. Los montos se conservan como estaban, sin recalcular.
 - «Registrar servicio» abre primero la lista de cotizaciones por día y tipo; `segMatch` reconoce las que ya están en el registro para no duplicarlas. «Sin cotización» abre la ficha vacía. La vista «Solo principales» es opcional; por defecto salen las 34 columnas.
+- Botón «Tablero» (`assets/js/tablero.js`, `assets/css/tablero.css`): indicadores con efecto vidrio, pedido por el usuario, y los mismos filtros de la tabla. Las sumas omiten filas repetidas en otra hoja y montos de 10 000 o más que ninguna otra columna respalda (`segCounted`).
+- Por pedido del usuario el portal solo lleva 2025 en adelante y lo que no tiene fecha válida (`OMITIR` en `preparar.py`).
 - Publicar exige desplegar `firestore:rules`, cargar el historial y luego hosting.
 
 - HTML, CSS y JavaScript sin framework. Scripts clásicos con funciones globales y manejadores `onclick` en línea; no es una SPA con módulos.
