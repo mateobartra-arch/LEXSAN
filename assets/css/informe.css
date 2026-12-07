@@ -18,6 +18,8 @@
 .inf-head p { margin: 0; text-align: right; font-size: 12px; line-height: 1.45; }
 .inf-head p > b { display: block; font-size: 16px; }
 .sheet .inf-head p > span { display: block; color: #5a6066; text-transform: uppercase; }
+.sheet .inf-head #inf-unit { display: block; width: 150px; margin: 2px 0 0 auto; text-align: right; text-transform: uppercase; }
+.sheet .inf-head #inf-unit::placeholder { text-transform: none; }
 .sheet .inf-head p > .inf-page { text-transform: none; }
 .inf-foot { display: flex; justify-content: space-between; gap: 20px; margin-top: auto; padding-top: 9px; border-top: 1px solid #c9ced2; font-size: 12px; line-height: 1.4; }
 .sheet .inf-foot span { color: #5a6066; }
@@ -70,7 +72,10 @@
 .inf-photo { position: relative; display: flex; align-items: center; justify-content: center; width: 334px; height: 232px; overflow: hidden; background: #edeff1; }
 .inf-photo img { display: block; max-width: 334px; max-height: 232px; }
 .inf-grid figcaption { height: 36px; margin-top: 6px; overflow: hidden; overflow-wrap: anywhere; font-size: 12px; line-height: 1.4; }
-.inf-grid figcaption .ed { width: 270px; }
+.sheet .inf-caption { display: inline-block; box-sizing: border-box; width: 284px; height: 36px; min-height: 0; padding: 1px 4px; vertical-align: top; resize: none; line-height: 1.35; }
+.inf-empty span { text-align: center; }
+.inf-empty small { display: block; margin-top: 4px; font-size: 12px; font-weight: 400; color: #80610f; }
+.inf-drag .inf-empty { background: #ffe68a; outline: 3px solid #f4a300; }
 .inf-photo-tools { position: absolute; top: 6px; right: 6px; display: flex; gap: 6px; }
 .inf-photo-tools .cz-x { width: 28px; height: 28px; background: #fff; border-radius: 50%; }
 .inf-empty { box-sizing: border-box; border: 1px dashed #c99700; background: #fffbea; cursor: pointer; font-size: 14px; font-weight: 600; }

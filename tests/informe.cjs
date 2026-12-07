@@ -75,6 +75,26 @@ const fs = require('node:fs');
     assert.match(await download('inf-corto.pdf'), /^INFORME TECNICO FINAL Nº1000-\d\d Mantenimiento y reparación de radiador de H2O e intercooler SMIX-001 - CLIENTE PRUEBA SUPERMIX - Ing\. Uno\.pdf$/);
     assert.equal(pages('inf-corto.pdf'), 3);
 
+    // La unidad ya no va en la portada.
+    assert.doesNotMatch(await page.locator('.inf-cover').innerText(), /Unidad|SMIX-001/);
+    assert.equal(await page.locator('.inf-cover #inf-unit').count(), 0);
+
+    // Pegar (varias seguidas) y arrastrar. Pegar texto en un campo no agrega una foto; otro archivo no entra.
+    const send = async (kind, target, type = 'image/png', text = '') => page.evaluate(async ([kind, target, type, text, b64]) => {
+      const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], 'x', { type })); if (text) dt.setData('text/plain', text);
+      const e = kind === 'paste' ? new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }) : new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true });
+      document.querySelector(target).dispatchEvent(e); return e.defaultPrevented;
+    }, [kind, target, type, text, await shot(300, 200)]);
+    const figures = () => page.evaluate(async () => { await infQueue; return czCurrent().report.figures.length; });
+    await send('paste', 'body'); await send('paste', '.inf-caption'); await send('drop', '.inf-cover');
+    assert.equal(await figures(), 6);
+    assert.equal(await send('paste', '.inf-caption', 'image/png', 'texto de Excel'), false);
+    assert.equal(await send('drop', '.inf-cover', 'application/pdf'), true);
+    assert.equal(await figures(), 6);
+    await page.screenshot({ path: 'test-results/inf-fotos.png', fullPage: true });
+    for (let n = 6; n > 3; n--) await page.getByRole('button', { name: 'Quitar foto ' + n }).click();
+    assert.equal(await figures(), 3);
+
     // Texto largo y siete fotos: pasan a otras hojas A4, sin perder ningún punto.
     await page.getByLabel('Agregar foto 4', { exact: true }).setInputFiles(await Promise.all([4, 5, 6, 7].map(n => photo(n + '.png', 800, 600))));
     await page.waitForFunction(() => document.querySelectorAll('.inf-photo img').length === 7);

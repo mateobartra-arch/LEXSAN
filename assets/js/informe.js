@@ -103,12 +103,16 @@ function infRemoveRow(i) { const t = czCurrent(); if (!czEditable(t)) return; t.
 function infFinding(show) { infSet("showFinding", show); czRender(); }
 
 /* ---------- Fotos ---------- */
-let infBusy = false;
-async function infAddPhotos(files) {
-  const id = czCurrent()?.id, list = [...files]; if (!czEditable(czCurrent()) || !list.length) return;
-  if (infBusy) return toast("Espera a que terminen de subir las fotos.");
-  infBusy = true; czError("");
-  toast(list.length === 1 ? "Subiendo foto…" : "Subiendo " + list.length + " fotos…");
+let infBusy = 0, infQueue = Promise.resolve();
+// Se puede pegar una foto tras otra: cada grupo espera su turno.
+function infAddPhotos(files) {
+  const id = czCurrent()?.id, all = [...files], list = all.filter(f => f.type.startsWith("image/")); if (!czEditable(czCurrent()) || !all.length) return;
+  czError(list.length < all.length ? "Solo se pueden agregar fotos." : "");
+  if (!list.length) return;
+  infBusy++; toast(list.length === 1 ? "Subiendo foto…" : "Subiendo " + list.length + " fotos…");
+  infQueue = infQueue.then(() => infUpload(id, list)).catch(e => czError(e.message));
+}
+async function infUpload(id, list) {
   let failed = "";
   for (const file of list) {
     try {
@@ -117,20 +121,39 @@ async function infAddPhotos(files) {
       t.report.figures.push({ path, caption: "" }); save();
     } catch (e) { failed = e.message || String(e); }
   }
-  infBusy = false;
-  if (!inv.active && cz.id === id && cz.view === "edit") { czRender(); if (failed) czError("No se cargó una foto: " + failed); }
+  infBusy--;
+  if (!inv.active && cz.id === id && cz.view === "edit") {
+    // Al redibujar se conserva el cursor si se estaba escribiendo una descripción.
+    const a = document.activeElement, label = a?.matches?.(".inf-caption") && a.getAttribute("aria-label"), at = label && a.selectionStart;
+    czRender();
+    if (label) { const e = document.querySelector(`[aria-label="${label}"]`); e?.focus({ preventScroll: true }); e?.setSelectionRange(at, at); }
+    if (failed) czError("No se cargó una foto: " + failed);
+  }
 }
-function infCaption(i, value) { const t = czCurrent(); if (!czEditable(t)) return; t.report.figures[i].caption = value; save(); }
+function infCaption(i, value) { const t = czCurrent(); if (!czEditable(t)) return; t.report.figures[i].caption = value.replace(/\s+/g, " ").trim(); save(); }
 function infRemovePhoto(i) { const t = czCurrent(); if (!czEditable(t)) return; t.report.figures.splice(i, 1); save(); czRender(); }
 function infMovePhoto(i) {
   const t = czCurrent(), p = t?.report.figures; if (!czEditable(t) || !i) return;
   [p[i - 1], p[i]] = [p[i], p[i - 1]]; save(); czRender();
 }
+const infOpen = () => !!czCurrent()?.report && czEditable(czCurrent()) && !!document.querySelector(".inf-sheet");
 document.addEventListener("paste", e => {
-  if (!czCurrent()?.report || !document.querySelector(".inf-sheet")) return;
-  const files = [...(e.clipboardData?.items || [])].filter(i => i.kind === "file" && i.type.startsWith("image/")).map(i => i.getAsFile()).filter(Boolean);
-  if (files.length) { e.preventDefault(); infAddPhotos(files); }
+  if (!infOpen()) return;
+  // Excel y Word copian el texto también como imagen: dentro de un campo gana el texto.
+  const text = e.clipboardData?.getData("text/plain") || "", files = [...(e.clipboardData?.items || [])].filter(i => i.kind === "file" && i.type.startsWith("image/")).map(i => i.getAsFile()).filter(Boolean);
+  if (!files.length) return;
+  if (text.trim() && e.target.closest?.("input, textarea, [contenteditable]")) {
+    if (e.target.closest(".ed-block")) { e.preventDefault(); document.execCommand("insertText", false, text); }
+    return;
+  }
+  e.preventDefault(); infAddPhotos(files);
 });
+/* Arrastrar: se puede soltar en cualquier parte de la pantalla del informe. */
+const infDrag = on => document.querySelector(".cz-paper")?.classList.toggle("inf-drag", on);
+const infDragging = e => infOpen() && [...(e.dataTransfer?.types || [])].includes("Files");
+document.addEventListener("dragover", e => { if (infDragging(e)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; infDrag(true); } });
+document.addEventListener("dragleave", e => { if (!e.relatedTarget) infDrag(false); });
+document.addEventListener("drop", e => { if (infDragging(e)) { e.preventDefault(); infDrag(false); infAddPhotos(e.dataTransfer.files); } });
 async function infLoadPhotos(root, strict) {
   await Promise.all([...root.querySelectorAll("[data-inf-photo]")].map(async img => {
     const path = img.dataset.infPhoto;
@@ -151,7 +174,7 @@ const infField = (mode, value, handler, label, cls = "") => mode === "pdf"
   ? `<div class="inf-text ${cls}">${esc(value ?? "")}</div>`
   : `<div class="inf-text ed-block ${cls}" contenteditable="true" role="textbox" aria-label="${esc(label)}" data-ph="${esc(label)}" oninput="if(!this.innerText.trim())this.textContent='';${handler}">${esc(value ?? "")}</div>`;
 const infValue = "this.innerText.trim()";
-const infHead = t => `<header class="inf-head"><img src="${czIcon}" alt=""><div><b>LEXSAN RADIADORES</b><small>Especialistas en intercambio térmico</small></div><p><b>Informe N.º <span class="inf-no">${esc(t.report.number)}</span></b><span class="inf-unit">${esc(t.serial)}</span><span class="inf-page"></span></p></header>`;
+const infHead = (t, unit = `<span class="inf-unit">${esc(t.serial)}</span>`) => `<header class="inf-head"><img src="${czIcon}" alt=""><div><b>LEXSAN RADIADORES</b><small>Especialistas en intercambio térmico</small></div><p><b>Informe N.º <span class="inf-no">${esc(t.report.number)}</span></b>${unit}<span class="inf-page"></span></p></header>`;
 const infFoot = `<footer class="inf-foot"><span>Calle Libertador San Martín Mz. 16 Lt. 01, Zona H,<br>Semirural Pachacútec, Cerro Colorado, Arequipa</span><span>administracion@lexsanradiadores.com.pe<br>979 616 007 · 972 760 765</span></footer>`;
 function infCover(t, mode) {
   const r = t.report, pdf = mode === "pdf";
@@ -164,7 +187,7 @@ function infCover(t, mode) {
     <div class="inf-number">N.º ${pdf ? esc(r.number) : `<input class="ed" id="inf-number" size="9" aria-label="Número de informe" value="${esc(r.number)}" oninput="infNumber(this.value)">`}</div>
     <h1>INFORME TÉCNICO FINAL</h1>
     ${infField(mode, t.equipment, `infTitle(${infValue})`, "Trabajo realizado", "inf-title")}
-    <div class="inf-data">${row("Cliente", esc(czCompany(t)), czCompany(t))}${row("Atención", czContactField(t, mode), czPerson(t))}${row("Referencia", infField(mode, r.reference, `infSet('reference',${infValue})`, "Componente"), r.reference)}${row("Unidad", czField(mode, t.serial, "infUnit(this.value)", { id: "inf-unit", ph: "SMIX-___", cls: "up" }), t.serial)}${row("Fecha", "Arequipa, " + czField(mode, czDate(t.quote.date), "czDateInput(this.value)", { size: 10 }), "fecha")}</div>${infFoot}</div>`;
+    <div class="inf-data">${row("Cliente", esc(czCompany(t)), czCompany(t))}${row("Atención", czContactField(t, mode), czPerson(t))}${row("Referencia", infField(mode, r.reference, `infSet('reference',${infValue})`, "Componente"), r.reference)}${row("Fecha", "Arequipa, " + czField(mode, czDate(t.quote.date), "czDateInput(this.value)", { size: 10 }), "fecha")}</div>${infFoot}</div>`;
 }
 function infTable(t, mode) {
   const r = t.report, edit = mode !== "pdf", filled = key => r.rows.some(x => String(x[key] || "").trim());
@@ -188,7 +211,7 @@ function infBody(t, mode) {
     + section("Observaciones", list("notes", false, "Una observación por línea"))
     + section("Recomendaciones", list("recs", false, "Una recomendación por línea"))
     + section("Conclusión", list("conclusion", false, "Conclusión"), "inf-end");
-  return { count: n, html: `<div class="sheet inf-sheet inf-report">${infHead(t)}<div class="inf-body">${html}</div>${infFoot}</div>` };
+  return { count: n, html: `<div class="sheet inf-sheet inf-report">${mode === "pdf" ? infHead(t) : infHead(t, czField(mode, t.serial, "infUnit(this.value)", { id: "inf-unit", ph: "Unidad (opcional)", cls: "up", attrs: 'aria-label="Unidad"' }))}<div class="inf-body">${html}</div>${infFoot}</div>` };
 }
 function infPhotoSheets(t, mode, number) {
   const photos = t.report.figures, edit = mode !== "pdf";
@@ -196,9 +219,9 @@ function infPhotoSheets(t, mode, number) {
   const sheets = edit ? Math.floor(photos.length / infPhotosPerSheet) + 1 : Math.ceil(photos.length / infPhotosPerSheet);
   const slot = i => {
     const p = photos[i];
-    if (!p) return edit ? `<figure class="no-pdf"><label class="inf-photo inf-empty"><input type="file" accept="image/*" multiple aria-label="Agregar foto ${i + 1}" onchange="infAddPhotos(this.files)"><span>＋ Agregar foto</span></label><figcaption></figcaption></figure>` : "";
+    if (!p) return edit ? `<figure class="no-pdf"><label class="inf-photo inf-empty"><input type="file" accept="image/*" multiple aria-label="Agregar foto ${i + 1}" onchange="infAddPhotos(this.files)"><span>＋ Agregar foto<small>Clic, Ctrl + V o arrastrar</small></span></label><figcaption></figcaption></figure>` : "";
     const tools = edit ? `<span class="no-pdf inf-photo-tools">${i ? `<button class="cz-x" title="Mover antes" aria-label="Mover foto ${i + 1} antes" onclick="infMovePhoto(${i})">‹</button>` : ""}<button class="cz-x" title="Quitar foto" aria-label="Quitar foto ${i + 1}" onclick="infRemovePhoto(${i})">×</button></span>` : "";
-    const caption = edit ? `<input class="ed" maxlength="90" aria-label="Descripción de la foto ${i + 1}" placeholder="Qué se ve en la foto" value="${esc(p.caption)}" oninput="infCaption(${i},this.value)">` : esc(p.caption);
+    const caption = edit ? `<textarea class="ed inf-caption" rows="2" maxlength="90" aria-label="Descripción de la foto ${i + 1}" placeholder="Escribe la descripción de la foto" oninput="infCaption(${i},this.value)">${esc(p.caption)}</textarea>` : esc(p.caption);
     return `<figure><div class="inf-photo"><img data-inf-photo="${esc(p.path)}" alt="Foto ${i + 1}">${tools}</div><figcaption><b>Fig. ${i + 1}.</b> ${caption}</figcaption></figure>`;
   };
   return Array.from({ length: sheets }, (_, s) => `<div class="sheet inf-sheet inf-photos">${infHead(t)}<h2><i>${number}.</i> Registro fotográfico</h2><div class="inf-grid">${Array.from({ length: infPhotosPerSheet }, (_, k) => slot(s * infPhotosPerSheet + k)).join("")}</div>${infFoot}</div>`).join("");
