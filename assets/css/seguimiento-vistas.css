@@ -1,0 +1,80 @@
+/* Seguimiento: pendientes, ficha de empresa, historial de placa y estado de cuenta. */
+.seg-switch { display: inline-flex; padding: 3px; border: 1px solid #d9e0e7; border-radius: 10px; background: #f4f6f8; }
+.seg-switch button { padding: 7px 14px; border: 0; border-radius: 8px; background: none; font: inherit; font-size: 14px; color: #526373; cursor: pointer; }
+.seg-switch button[aria-pressed=true] { background: #fff; color: #17232f; font-weight: 650; box-shadow: 0 1px 3px rgba(16, 24, 40, .14); }
+.seg-glass .seg-switch { background: rgba(255, 255, 255, .08); border-color: var(--edge); }
+.seg-glass .seg-switch button { color: var(--soft); }
+.seg-glass .seg-switch button[aria-pressed=true] { background: #fff; color: #17232f; }
+.seg-todo .seg-view { display: none; }
+.seg-link { padding: 0; border: 0; background: none; font: inherit; color: #b23d0c; text-align: left; text-decoration: underline; text-decoration-color: #f1b79b; text-underline-offset: 3px; cursor: pointer; }
+.seg-link:hover { color: #7c2a07; }
+
+.seg-todos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.seg-todo-box { padding: 16px 18px; background: #fff; border: 1px solid #e2e8ee; border-radius: 14px; }
+.seg-todo-box header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.seg-todo-box h2 { margin: 0; font-size: 16px; }
+.seg-todo-box h2 small { margin-left: 6px; padding: 1px 8px; border-radius: 10px; background: #fff1ea; font-size: 12.5px; color: #c2410c; }
+.seg-todo-box header { flex-wrap: wrap; }
+.seg-todo-box header b { white-space: nowrap; font-size: 15px; color: #9a3c1b; }
+.seg-todo-box > p { margin: 4px 0 10px; font-size: 13px; color: #657586; }
+.seg-todo-box .seg-todo-none { margin: 10px 0 0; color: #206148; font-weight: 600; }
+.seg-todo-item { padding: 9px 0; border-top: 1px solid #edf0f4; }
+.seg-todo-item .seg-link { font-weight: 650; font-size: 14px; color: #182b3c; text-decoration-color: #c9d2da; }
+.seg-todo-open { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; align-items: baseline; width: 100%; margin-top: 2px; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; text-align: left; color: #526373; cursor: pointer; }
+.seg-todo-open span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seg-todo-open em { font-style: normal; font-weight: 600; color: #9a3c1b; white-space: nowrap; }
+.seg-todo-open b { min-width: 96px; text-align: right; color: #182b3c; font-variant-numeric: tabular-nums; }
+.seg-todo-open:hover span { color: #182b3c; text-decoration: underline; }
+.seg-todo-more { margin-top: 10px; }
+
+.seg-focus .inv-head p { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+.seg-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 22px; }
+.seg-tile { padding: 14px 16px; background: #fff; border: 1px solid #e2e8ee; border-radius: 14px; }
+.seg-tile span, .seg-tile small { display: block; font-size: 13px; color: #657586; }
+.seg-tile strong { display: block; margin: 4px 0 2px; font-size: 22px; color: #17232f; font-variant-numeric: tabular-nums; }
+.seg-sub { margin: 22px 0 10px; font-size: 16px; }
+.seg-sub small { margin-left: 4px; font-size: 13px; font-weight: 500; color: #657586; }
+.seg-mini { max-height: none; }
+.seg-mini table { width: 100%; }
+.seg-mini .seg-long div { width: auto; min-width: 220px; max-width: 420px; }
+.seg-plates button { min-height: 34px; }
+.seg-visits { margin: 0; padding: 0; list-style: none; border-left: 2px solid #f1c7b2; }
+.seg-visits li { position: relative; margin: 0 0 12px 18px; }
+.seg-visits li::before { content: ""; position: absolute; left: -25px; top: 18px; width: 10px; height: 10px; border-radius: 50%; background: #e87843; border: 2px solid #fff; }
+.seg-visit { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 14px; width: 100%; padding: 12px 16px; background: #fff; border: 1px solid #e2e8ee; border-radius: 12px; font: inherit; font-size: 14px; text-align: left; color: #182b3c; cursor: pointer; }
+.seg-visit:hover { border-color: #e87843; }
+.seg-visit-date { font-weight: 700; color: #9a3c1b; }
+.seg-visit b { display: block; margin-bottom: 4px; }
+.seg-visit small { display: inline-block; margin: 0 14px 2px 0; font-size: 13px; color: #37495a; }
+.seg-visit i { font-style: normal; color: #7a8a99; }
+.seg-visit p { margin: 6px 0 0; font-size: 13px; color: #37495a; white-space: pre-line; }
+.seg-visit p i { display: block; font-size: 12px; }
+
+/* Estado de cuenta: hoja A4 para el PDF. */
+.sheet.seg-sheet { padding: 48px 56px; font: 13px/1.4 Arial, Helvetica, sans-serif; color: #1b1d1f; }
+.seg-sheet header { display: flex; align-items: center; gap: 14px; padding-bottom: 14px; border-bottom: 3px solid #1b1d1f; }
+.seg-sheet header img { width: 58px; height: 54px; }
+.seg-sheet header div { flex: 1; }
+.seg-sheet header div b { display: block; font-size: 22px; }
+.seg-sheet header small { font-size: 12px; color: #5a6066; }
+.seg-sheet header p { margin: 0; text-align: right; font-size: 12.5px; color: #5a6066; }
+.seg-sheet header p b { display: block; font-size: 18px; color: #c93800; }
+.seg-sheet-client { margin: 22px 0 16px; }
+.seg-sheet-client span { display: block; font-size: 12px; color: #5a6066; }
+.seg-sheet-client b { display: block; font-size: 18px; }
+.sheet.seg-sheet table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+.sheet.seg-sheet th { padding: 6px 6px; background: #1b1d1f; color: #fff; text-align: left; font-size: 11px; }
+.sheet.seg-sheet td { padding: 6px 6px; border-bottom: 1px solid #c9ced2; vertical-align: top; }
+.sheet.seg-sheet .num { text-align: right; white-space: nowrap; }
+.sheet.seg-sheet tfoot td { border-top: 2px solid #1b1d1f; border-bottom: 0; font-size: 13px; font-weight: 800; }
+.seg-sheet-note { margin-top: 18px; font-size: 12.5px; color: #37495a; }
+
+@media (max-width: 1000px) { .seg-todos { grid-template-columns: 1fr; } .seg-tiles { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 760px) {
+  .seg-switch { width: 100%; }
+  .seg-switch button { flex: 1; }
+  .seg-todo-open { grid-template-columns: minmax(0, 1fr) auto; }
+  .seg-todo-open b { grid-column: 1 / -1; text-align: left; }
+  .seg-visit { grid-template-columns: 1fr; gap: 4px; }
+  .seg-tile strong { font-size: 18px; }
+}

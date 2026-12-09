@@ -23,7 +23,11 @@ const fs = require('node:fs');
     const tab = async name => { await page.getByRole('tab', { name: new RegExp('^' + name) }).click(); return page.locator('.seg-table .seg-item').count(); };
     const cell = (r, name) => page.locator('.seg-table .seg-item').nth(r).locator('td').nth(C.indexOf(name)).innerText();
 
-    await nav('Seguimiento'); await page.locator('.seg-table').waitFor();
+    // Al entrar se ven los pendientes. No cuentan los repetidos ni los antiguos por revisar.
+    await nav('Seguimiento'); await page.locator('.seg-todos').waitFor();
+    assert.deepEqual(await page.locator('.seg-todo-box h2').allInnerTexts(), ['Equipos en taller 1', 'Entregados sin factura 0', 'Facturas sin enviar 0', 'Por cobrar hace más de 30 días 1']);
+    assert.match(await page.locator('.seg-todo-box', { hasText: 'más de 30' }).innerText(), /S\/ 590\.00[\s\S]*EMPRESA UNO SAC/);
+    await page.getByRole('button', { name: 'Registros', exact: true }).click(); await page.locator('.seg-table').waitFor();
     assert.deepEqual(await page.locator('.seg-table thead th').evaluateAll(a => a.map(e => e.textContent)), C);
     assert.equal(C.length, 34);
     assert.equal(await page.locator('.seg-table .seg-item').count(), 100);
@@ -65,8 +69,31 @@ const fs = require('node:fs');
     await page.getByRole('button', { name: 'Tablero' }).click(); await page.locator('.board-card', { hasText: 'antigüedad' }).getByRole('button').filter({ hasText: '590' }).click(); await page.locator('.seg-table').waitFor(); assert.equal(await count(), 1);
     await page.getByRole('button', { name: 'Limpiar' }).click(); await page.locator('.seg-table').waitFor(); await page.locator('#seg-search').fill('abc-123 mantenimiento');
 
+    // Empresa: lo que debe, lo que está en taller, sus placas y su estado de cuenta. Placa: su historial.
+    const download = async (button, file) => { const [d] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.getByRole('button', { name: button, exact: true }).click()]); await d.saveAs('test-results/' + file); await page.waitForFunction(() => !seg.busy); return [d.suggestedFilename(), fs.readFileSync('test-results/' + file, 'latin1')]; };
+    fs.mkdirSync('test-results', { recursive: true });
+    await page.getByRole('button', { name: 'EMPRESA UNO SAC' }).click(); await page.getByRole('heading', { name: 'EMPRESA UNO SAC' }).waitFor();
+    assert.match(await page.locator('.seg-tile', { hasText: 'Por cobrar' }).innerText(), /590\.00\s+1 registros/);
+    assert.match(await page.locator('.seg-tile', { hasText: 'En taller' }).innerText(), /^En taller\s+1/);
+    const [pdfName, pdf] = await download('Estado de cuenta PDF', 'seg-estado.pdf');
+    assert.match(pdfName, /^ESTADO DE CUENTA EMPRESA UNO SAC \d\d-\d\d-\d{4}\.pdf$/); assert.ok(pdf.startsWith('%PDF'));
+    // Excel con las 34 columnas: los dos registros de la empresa, aunque uno esté en otra hoja.
+    const [bookName, book] = await download('Descargar Excel', 'seg-empresa.xlsx');
+    assert.match(bookName, /^Seguimiento LEXSAN EMPRESA UNO SAC \d{4}-\d\d-\d\d\.xlsx$/);
+    assert.ok(book.startsWith('PK') && book.includes('<row r="3">') && !book.includes('<row r="4">') && book.includes('Dato original sin tocar') && book.includes('ref="A1:AH3"'));
+    await page.getByRole('button', { name: /^ABC-123/ }).click(); await page.getByRole('heading', { name: 'Placa ABC-123' }).waitFor();
+    assert.equal(await page.locator('.seg-visit').count(), 1); assert.match(await page.locator('.seg-visit').innerText(), /MANTENIMIENTO DE RADIADOR/);
+    await page.getByRole('button', { name: '← Volver' }).click(); await page.locator('.seg-table').waitFor();
+    assert.equal(await count(), 1);
+    const [, filtered] = await download('Descargar Excel', 'seg-filtro.xlsx'); assert.ok(filtered.includes('<row r="2">') && !filtered.includes('<row r="3">'));
+    await page.locator('.seg-table .seg-item').first().locator('td').nth(C.indexOf('PLACA')).getByRole('button').click(); await page.getByRole('heading', { name: 'Placa ABC-123' }).waitFor();
+    await page.locator('.seg-visit').click(); await page.getByRole('heading', { name: 'Ficha de servicio' }).waitFor();
+    await page.getByRole('button', { name: 'Volver', exact: true }).click(); await page.getByRole('heading', { name: 'Placa ABC-123' }).waitFor();
+    await page.getByRole('button', { name: '← Volver' }).click(); await page.locator('.seg-table').waitFor();
+
     // Editar: lo que no se toca queda igual; pagado y entregado.
-    await page.getByRole('button', { name: 'EMPRESA UNO SAC' }).click();
+    const open = () => page.locator('.seg-table .seg-item').first().locator('td').nth(C.indexOf('DESCRIPCION')).click();
+    await open();
     assert.equal(await page.locator('.seg-form [id^="seg-"]:is(input,textarea)').count(), 34);
     await page.getByRole('button', { name: 'Pagado hoy' }).click(); await field('MEDIO PAGO').fill('yape');
     await page.getByRole('button', { name: 'Entregado hoy' }).click();
@@ -80,7 +107,7 @@ const fs = require('node:fs');
     assert.equal(await tab('Por cobrar'), 0);
 
     // Un pendiente antiguo deja de estar por revisar al guardarlo.
-    await tab('Por revisar'); await page.getByRole('button', { name: 'ANTIGUA SRL' }).click();
+    await tab('Por revisar'); await open();
     await page.getByRole('button', { name: 'Guardar', exact: true }).click(); await page.locator('#seg-list').waitFor();
     assert.equal(await tab('Por revisar'), 0); assert.equal(await tab('Por cobrar'), 1); await tab('Todos');
 
@@ -94,10 +121,9 @@ const fs = require('node:fs');
     await field('PRECIO').fill(''); await page.getByRole('button', { name: 'Guardar', exact: true }).click();
     await page.locator('.seg-table').waitFor();
     assert.deepEqual([await cell(0, 'SUBTOTAL SIN IGV'), await cell(0, 'TOTAL'), await cell(0, 'ESTADO')], ['1,500.00', '1,770.00', 'P.PAGO']);
-    fs.mkdirSync('test-results', { recursive: true });
 
     // Se conserva al recargar y una cotización pasa con sus datos, una sola vez.
-    await page.reload(); await nav('Seguimiento'); await page.locator('.seg-table').waitFor();
+    await page.reload(); await nav('Seguimiento'); await page.getByRole('button', { name: 'Registros', exact: true }).click(); await page.locator('.seg-table').waitFor();
     assert.equal(await cell(0, 'TOTAL'), '1,770.00');
     await nav('Cotizaciones');
     const quote = await page.evaluate(() => { const t = db.tickets.find(t => t.quote?.number); return { id: t.id, number: t.quote.number, gross: segRound(calc(t).gross) }; });
@@ -122,6 +148,9 @@ const fs = require('node:fs');
     // Celular: la página no se desborda. Un técnico no ve la sección.
     await page.setViewportSize({ width: 375, height: 800 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.getByRole('button', { name: 'Pendientes', exact: true }).click(); await page.locator('.seg-todos').waitFor();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.screenshot({ path: 'test-results/seg-pendientes-movil.png', fullPage: true });
     await page.evaluate(() => { LexSession.user = { ...LexSession.user, role: 'tecnico' }; invNavigation(); });
     assert.equal(await page.locator('.portal-nav').getByRole('button', { name: 'Seguimiento' }).count(), 0);
     assert.deepEqual(errors, []);

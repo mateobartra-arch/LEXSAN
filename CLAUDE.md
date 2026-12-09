@@ -34,6 +34,7 @@ Tercera sección, solo para gerencia y administración: reemplaza el Excel de in
 - Botón «Tablero» (`assets/js/tablero.js`, `assets/css/tablero.css`): indicadores con efecto vidrio, pedido por el usuario, y los mismos filtros de la tabla. Las sumas omiten filas repetidas en otra hoja y montos de 10 000 o más que ninguna otra columna respalda (`segCounted`).
 - Por pedido del usuario el portal solo lleva 2026 en adelante y lo que no tiene fecha válida (`OMITIR` en `preparar.py`).
 - Publicar exige desplegar `firestore:rules`, cargar el historial y luego hosting.
+- Vistas del 09/12/2026 (`assets/js/seguimiento-vistas.js`, `assets/css/seguimiento-vistas.css`), pedidas porque el equipo prefería Google Sheets: al entrar se ve **Pendientes** (en taller, entregados sin factura, facturas sin enviar, por cobrar con más de 30 días); la empresa abre su ficha con estado de cuenta en PDF; la placa abre su historial; «Descargar Excel» baja lo filtrado con las 34 columnas (`.xlsx` propio, sin librerías). Solo leen: no cambian columnas ni datos.
 
 - HTML, CSS y JavaScript sin framework. Scripts clásicos con funciones globales y manejadores `onclick` en línea; no es una SPA con módulos.
 - Firebase 12: Authentication (correo y contraseña), Firestore y Storage. Proyecto `lexsan-portal`.
