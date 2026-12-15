@@ -102,3 +102,16 @@
 .inv-supply b { font-size: 14.5px; }
 .inv-supply small { grid-column: 2; font-size: 12.5px; color: #657586; }
 @media (max-width: 760px) { .inv-panel { padding: 14px; } }
+
+/* Portada del inventario: una ventana por tipo. */
+.inv-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; }
+.inv-tile { display: grid; gap: 6px; padding: 24px 22px; border: 1px solid #e2e8ee; border-radius: 18px; background: #fff; box-shadow: 0 10px 28px #162c4014; font: inherit; text-align: left; color: inherit; cursor: pointer; transition: border-color .16s, box-shadow .16s; }
+.inv-tile:hover { border-color: #e87843; box-shadow: 0 12px 30px #162c401e; }
+.inv-tile b { font-size: 20px; color: #17232f; }
+.inv-tile span { font-size: 13.5px; color: #647587; }
+.inv-tile em { margin-top: 8px; font-style: normal; font-size: 13.5px; font-weight: 700; color: #e87843; }
+.inv-crumb { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
+.inv-crumb h2 { margin: 0; font-size: 20px; }
+.inv-crumb h2 small, .inv-sub small { margin-left: 6px; padding: 1px 9px; border-radius: 10px; background: #fff1ea; font-size: 13px; font-weight: 600; color: #c2410c; }
+.inv-sub { margin: 22px 0 6px; padding-bottom: 6px; border-bottom: 2px solid #f1c7b2; font-size: 15.5px; color: #17232f; }
+.inv-sub:first-child { margin-top: 0; }

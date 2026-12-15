@@ -229,7 +229,7 @@ async function compraSave() {
     await LexStore.flush();
     if (ruc) { const map = compraSuppliers(); map[ruc] = proveedor; localStorage.setItem(compraSuppliersKey, JSON.stringify(map)); }
     const units = updates.reduce((n, u) => n + u.product.movements.at(-1).delta, 0);
-    compra.active = false; compra.file = null; inv.search = numero; inv.type = "";
+    compra.active = false; compra.file = null; inv.search = numero; inv.view = "";
     toast(`Compra ${numero} registrada: ${units} ${units === 1 ? "unidad" : "unidades"}.`);
     invRender();
   } catch (e) { error.textContent = e.message; }
