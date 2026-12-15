@@ -88,13 +88,13 @@ async function compraRead(input) {
 }
 /* La primera página del PDF o la foto, como lienzo (hasta 2200 px para que el QR se distinga). */
 async function compraCanvas(file) {
-  const draw = (w, h, paint) => { const c = document.createElement("canvas"), scale = Math.min(1, 2200 / Math.max(w, h)); c.width = Math.round(w * scale); c.height = Math.round(h * scale); paint(c.getContext("2d"), scale); return c; };
+  const draw = (w, h, paint) => { const c = document.createElement("canvas"), scale = Math.min(1, 2600 / Math.max(w, h)); c.width = Math.round(w * scale); c.height = Math.round(h * scale); paint(c.getContext("2d"), scale); return c; };
   if (/\.pdf$/i.test(file.name) || file.type === "application/pdf") {
     const lib = await import("../vendor/pdfjs/pdf.mjs");
     lib.GlobalWorkerOptions.workerSrc = "assets/vendor/pdfjs/pdf.worker.mjs";
     const pdf = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise;
     const page = await pdf.getPage(1), natural = page.getViewport({ scale: 1 });
-    const viewport = page.getViewport({ scale: Math.min(3, 2200 / Math.max(natural.width, natural.height)) });
+    const viewport = page.getViewport({ scale: Math.min(4, 2600 / Math.max(natural.width, natural.height)) });
     const canvas = document.createElement("canvas"); canvas.width = Math.round(viewport.width); canvas.height = Math.round(viewport.height);
     await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
     return canvas;
@@ -122,9 +122,11 @@ async function compraDecode(canvas) {
   try {
     await (compra.lib ||= new Promise((ok, bad) => { if (window.jsQR) return ok(); const s = document.createElement("script"); s.src = "assets/vendor/jsqr/jsQR.js"; s.onload = ok; s.onerror = () => bad(Error("sin lector")); document.head.append(s); }));
   } catch { compra.lib = null; return ""; }
-  for (const width of [canvas.width, 1500, 1000, 700]) {
-    if (width > canvas.width) continue;
-    const scale = width / canvas.width, c = document.createElement("canvas");
+  // Cada factura se deja leer a una escala distinta: se prueba una escalera por el lado largo.
+  const long = Math.max(canvas.width, canvas.height);
+  for (const target of [long, 2100, 1750, 1500, 1250, 1050, 850]) {
+    if (target > long) continue;
+    const scale = target / long, c = document.createElement("canvas");
     c.width = Math.round(canvas.width * scale); c.height = Math.round(canvas.height * scale);
     const ctx = c.getContext("2d", { willReadFrequently: true }); ctx.drawImage(canvas, 0, 0, c.width, c.height);
     const image = ctx.getImageData(0, 0, c.width, c.height);
@@ -139,7 +141,7 @@ function compraQR(text) {
   const parts = String(text).split("|").map(s => s.trim()); if (parts.length < 4 || !/^\d{11}$/.test(parts[0])) return null;
   const date = s => /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(s) ? s.split("/").map(n => n.padStart(2, "0")).reverse().join("-") : "";
   const serie = /^[A-Z]{1,2}\d{3}$/i.test(parts[2]) ? parts[2].toUpperCase() : "", numero = /^\d+$/.test(parts[3]) ? String(Number(parts[3])) : "";
-  return { ruc: parts[0], numero: serie && numero ? serie + "-" + numero : "", fecha: parts.map(date).find(Boolean) || "", total: /^\d+(\.\d+)?$/.test(parts[5]) ? parts[5] : "" };
+  return { ruc: parts[0], numero: serie && numero ? serie + "-" + numero : "", fecha: parts.map(date).find(Boolean) || "", total: /^\d{1,3}(,\d{3})*(\.\d+)?$|^\d+(\.\d+)?$/.test(parts[5] || "") ? parts[5].replace(/,/g, "") : "" };
 }
 
 /* ---------- Guardado ---------- */
