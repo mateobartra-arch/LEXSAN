@@ -92,6 +92,38 @@ const assert = require('node:assert/strict');
     await nav('Cotizaciones');
     await page.getByRole('heading', { name: 'Nueva cotización' }).waitFor();
 
+    // Lectura con IA simulada: llena el comprobante entero y propone las líneas.
+    await page.route('**/ia-prueba', route => route.fulfill({ json: {
+      proveedor: 'JULIO TRUCK SAC', ruc: '20601887861', numero: 'F001-109307', fecha: '2026-12-02', guia: 'T001-555',
+      lineas: [
+        { codigo: 'H5406', descripcion: 'RADIADOR KENWORTH T680 NUEVO', cantidad: 1, tipo: 'Radiador', vehiculo: 'Kenworth T680' },
+        { codigo: '3560217SAM', descripcion: 'SOPORTE RADIADOR INTER 9200', cantidad: 2, tipo: 'Otro', vehiculo: 'International 9200' },
+      ],
+    } }));
+    await nav('Inventario');
+    await page.evaluate(() => { window.lexsanIA = '/ia-prueba'; });
+    await page.getByRole('button', { name: 'Registrar compra' }).click();
+    await page.locator('input[accept="image/*,.pdf,application/pdf"]').setInputFiles({ name: 'factura2.png', mimeType: 'image/png', buffer: Buffer.from(photo, 'base64') });
+    await page.waitForFunction(() => document.getElementById('compra-estado').textContent.startsWith('Lectura lista'));
+    assert.equal(await page.locator('#compra-proveedor').inputValue(), 'JULIO TRUCK SAC');
+    assert.equal(await page.locator('#compra-numero').inputValue(), 'F001-109307');
+    assert.equal(await page.locator('#compra-emision').inputValue(), '2026-12-02');
+    assert.equal(await page.locator('#compra-guia').inputValue(), 'T001-555');
+    assert.equal(await page.locator('.compra-line').count(), 2);
+    // La primera línea queda enlazada al radiador existente por el código de compras anteriores.
+    const linked = await row(0).locator('select[id^="compra-producto"]').inputValue();
+    assert.equal(await page.evaluate(i => db.inventory[Number(i)].name, linked), 'Radiador');
+    assert.equal(await row(0).locator('input[id^="compra-codigo"]').inputValue(), 'H5406');
+    // La segunda es producto nuevo con título, tipo, camión y cantidad propuestos.
+    assert.equal(await row(1).locator('input[id^="compra-titulo"]').inputValue(), 'SOPORTE RADIADOR INTER 9200');
+    assert.equal(await row(1).locator('select[id^="compra-tipo"]').inputValue(), 'Otro');
+    assert.equal(await row(1).locator('input[id^="compra-camion"]').inputValue(), 'International 9200');
+    assert.equal(await row(1).locator('input[id^="compra-cantidad"]').inputValue(), '2');
+    await page.evaluate(() => { delete window.lexsanIA; });
+    page.once('dialog', d => d.accept());
+    await nav('Cotizaciones');
+    await page.getByRole('heading', { name: 'Nueva cotización' }).waitFor();
+
     // En el celular no se desborda.
     await page.setViewportSize({ width: 375, height: 800 });
     await nav('Inventario');

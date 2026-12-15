@@ -126,6 +126,8 @@ export async function createFirebaseAdapter(config) {
     }
   }
   return {
+    // Credencial del usuario para servicios propios (el lector de facturas con IA).
+    idToken: () => auth.currentUser ? auth.currentUser.getIdToken() : null,
     async uploadInventoryPhoto(blob) {
       if (!user || !["gerencia", "administracion"].includes(user.role)) throw Error("Sin permiso para subir fotos.");
       const photoPath = prefix + "/inventoryPhotos/" + crypto.randomUUID();

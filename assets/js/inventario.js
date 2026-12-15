@@ -55,7 +55,7 @@ function invList() {
   // Los insumos van como relación simple: cantidad, nombre y su detalle, sin tarjetas.
   const supply = ({ p, index }) => `<button class="inv-supply" onclick="invEdit(${index})"><span class="inv-count ${p.stock ? "" : "inv-zero"}">${p.stock || ((p.description || "").includes("por confirmar") ? "¿?" : 0)}</span><b>${esc(p.name)}</b><small>${esc((p.description || "").split(". ").slice(0, 2).join(" · "))}</small></button>`;
   // Un panel por tipo. El de Tinas (o cualquier tipo nuevo) aparece solo cuando exista su primer producto.
-  const names = { Radiador: "Radiadores", Intercooler: "Intercoolers", Tina: "Tinas", Insumo: "Insumos" };
+  const names = { Radiador: "Radiadores", Intercooler: "Intercoolers", Tina: "Tinas", Insumo: "Insumos", Otro: "Otros" };
   const order = [...new Set(["Radiador", "Intercooler", "Tina", ...db.inventory.map(p => p.category).filter(x => x && x !== "Insumo").sort((a, b) => a.localeCompare(b, "es")), "Insumo"])];
   const panels = order.map(category => {
     const inside = rows.filter(({ p }) => (p.category || "Radiador") === category)

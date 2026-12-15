@@ -1,0 +1,6 @@
+name = "lexsan-ia"
+main = "index.js"
+compatibility_date = "2026-12-01"
+
+# La clave de la API NO va aquí ni en ningún archivo del repositorio.
+# Se guarda como secreto con:  npx wrangler secret put ANTHROPIC_API_KEY
