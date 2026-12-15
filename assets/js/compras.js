@@ -146,7 +146,7 @@ function compraQR(text) {
 
 /* ---------- Lectura de productos con IA ---------- */
 // Dirección del intermediario (worker/LEEME.md). Vacío = lector apagado; el QR y lo manual siguen funcionando.
-const compraIAProd = "";
+const compraIAProd = "https://lexsan-ia.mateobartra.workers.dev";
 async function compraIA(set, estado) {
   const url = window.lexsanIA || compraIAProd;
   const token = url && compra.file ? (window.lexsanIA ? "prueba" : await (LexStore.mode !== "local" && LexStore.adapter?.idToken?.())) : "";
