@@ -56,6 +56,12 @@ const fs = require("node:fs"),
   for (const name of ["pdf.mjs", "pdf.worker.mjs"])
     fs.copyFileSync("node_modules/pdfjs-dist/build/" + name, "dist/assets/vendor/pdfjs/" + name);
   fs.copyFileSync("node_modules/pdfjs-dist/LICENSE", "dist/assets/vendor/pdfjs/LICENSE");
+  // Lector de QR de las facturas de compra (jsQR). Si aún no está instalado, el portal lo dice y se completa a mano.
+  if (fs.existsSync("node_modules/jsqr/dist/jsQR.js")) {
+    fs.mkdirSync("dist/assets/vendor/jsqr", { recursive: true });
+    fs.copyFileSync("node_modules/jsqr/dist/jsQR.js", "dist/assets/vendor/jsqr/jsQR.js");
+    fs.copyFileSync("node_modules/jsqr/LICENSE", "dist/assets/vendor/jsqr/LICENSE");
+  } else console.warn("Aviso: jsqr no está instalado (npm i jsqr); el lector de QR de compras quedará apagado.");
   fs.writeFileSync("dist/.nojekyll", "");
   console.log(
     "Build listo en dist/ · " +

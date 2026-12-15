@@ -13,6 +13,7 @@ Por pedido del usuario, el portal pasó a tener dos secciones: **Cotizaciones** 
 - Publicar las fotos requiere desplegar **firestore:rules** antes que hosting, con la autorización habitual, y luego probar cámara y subida real desde el celular. `storage.rules` queda sin uso.
 - Prueba de interfaz: `node tests/inventario.cjs` con el servidor local y Edge. `npm test` incluye reglas de movimientos del inventario.
 - No hay descuento automático al cotizar: las entradas/salidas se registran explícitamente en Inventario. Las cantidades por ubicación y el total se guardan juntos, con el control de revisiones existente.
+- Compras (15/12/2026, `assets/js/compras.js`): botón «Registrar compra» en Inventario. Se adjunta la factura (foto o PDF): el portal lee el **QR de SUNAT** (jsQR en `assets/vendor/jsqr`; las facturas llegan escaneadas sin texto, así que no hay OCR) y llena RUC, serie-número y fecha de emisión; los productos se confirman a mano (existentes o nuevos). Cada línea guarda una entrada con nota «Compra F001-… · PROVEEDOR · cód. X · llegó dd/mm/aaaa», los campos `supplier/ref/arrived/invoice` y la imagen reducida del comprobante (mismo guardado que las fotos). La búsqueda del inventario encuentra por número de factura. Proveedores recordados por RUC en `localStorage`. Prueba: `node tests/compras.cjs`.
 
 ### Informe técnico final de Supermix (07/12/2026)
 
