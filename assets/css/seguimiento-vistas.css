@@ -50,6 +50,14 @@
 .seg-visit p { margin: 6px 0 0; font-size: 13px; color: #37495a; white-space: pre-line; }
 .seg-visit p i { display: block; font-size: 12px; }
 
+/* Ficha en secciones. */
+.seg-part { margin: 22px 0 10px; padding-bottom: 6px; border-bottom: 2px solid #f1c7b2; font-size: 15px; color: #17232f; }
+.seg-form .seg-part:first-of-type { margin-top: 6px; }
+.seg-others { margin-top: 20px; }
+.seg-others summary { padding: 10px 14px; border: 1px dashed #d9e0e7; border-radius: 10px; background: #f8fafb; font-size: 14px; font-weight: 600; color: #526373; cursor: pointer; }
+.seg-others summary:hover { border-color: #e87843; color: #17232f; }
+.seg-others[open] summary { margin-bottom: 12px; }
+
 /* Estado de cuenta: hoja A4 para el PDF. */
 .sheet.seg-sheet { padding: 48px 56px; font: 13px/1.4 Arial, Helvetica, sans-serif; color: #1b1d1f; }
 .seg-sheet header { display: flex; align-items: center; gap: 14px; padding-bottom: 14px; border-bottom: 3px solid #1b1d1f; }

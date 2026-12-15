@@ -185,6 +185,13 @@ const segMonth = x => { const f = x.late ? "" : segGet(x, "FECHA EMISION"); retu
 const segClass = c => c === "EMPRESA" ? "seg-company" : segLong.has(c) ? "seg-long" : segAmounts.has(c) ? "num" : "";
 
 /* ---------- Ficha ---------- */
+/* La ficha en secciones: primero lo que se llena a diario; el resto del Excel queda plegado, sin quitar columnas. */
+const segParts = [
+  ["Servicio", ["CUENTA", "FECHA EMISION", "EMPRESA", "RUC", "PROFORMA / COTIZACION", "CANT", "DESCRIPCION", "PLACA", "COD", "RECEPCION", "CELULAR"]],
+  ["Cobro", ["SUBTOTAL SIN IGV", "PRECIO", "TOTAL", "PRECIO CON DESCUENTO", "ESTADO", "N° FACTURA", "FECHA ENVIO FACTURA", "FECHA PAGO", "MEDIO PAGO", "N° OPERACION"]],
+  ["Entrega", ["ESTADO EQUIPO", "FECHA ENTREGA", "HORA ENTREGA"]],
+];
+const segOthers = segColumns.filter(c => !segParts.some(([, cols]) => cols.includes(c)));
 const segNew = values => ({ id: "n" + crypto.randomUUID(), at: new Date().toISOString(), v: segColumns.map(c => values[c] ?? "") });
 function segEdit(id, record) {
   const old = id && seg.rows.find(x => x.id === id);
@@ -199,7 +206,7 @@ function segEdit(id, record) {
       : `<input ${attrs} ${segAmounts.has(c) ? 'inputmode="decimal"' : ""} ${segSuggest.has(c) ? `list="seg-list-${i}" autocomplete="off"` : ""} value="${esc(value)}">`}${segSuggest.has(c) ? `<datalist id="seg-list-${i}">${options(c).map(o => `<option value="${esc(o)}"></option>`).join("")}</datalist>` : ""}</label>`;
   };
   document.getElementById("page").innerHTML = `<section class="inv seg"><div class="inv-head"><h1>${old ? "Ficha de servicio" : "Registrar servicio"}</h1><button class="button outline" onclick="segBack()">Volver</button></div>
-    <form class="inv-form seg-form" autocomplete="off" onsubmit="event.preventDefault();segSave()"><div class="seg-bar"><button type="button" class="button outline" onclick="segMark('delivered')">Entregado hoy</button><button type="button" class="button outline" onclick="segMark('paid')">Pagado hoy</button>${old ? segFormLinks(x) : ""}<button class="button" id="seg-save">Guardar</button><p id="seg-error" class="inv-error" role="alert"></p></div><div class="inv-fields">${segColumns.map(field).join("")}</div></form></section>`;
+    <form class="inv-form seg-form" autocomplete="off" onsubmit="event.preventDefault();segSave()"><div class="seg-bar"><button type="button" class="button outline" onclick="segMark('delivered')">Entregado hoy</button><button type="button" class="button outline" onclick="segMark('paid')">Pagado hoy</button>${old ? segFormLinks(x) : ""}<button class="button" id="seg-save">Guardar</button><p id="seg-error" class="inv-error" role="alert"></p></div>${segParts.map(([title, cols]) => `<h2 class="seg-part">${title}</h2><div class="inv-fields">${cols.map(c => field(c, segAt[c])).join("")}</div>`).join("")}<details class="seg-others" ${segOthers.some(c => segGet(x, c) !== "") ? "open" : ""}><summary>Otros datos del Excel (guías, O.C., comisión, observaciones…)</summary><div class="inv-fields">${segOthers.map(c => field(c, segAt[c])).join("")}</div></details></form></section>`;
   seg.draft.start = segValues().join("\u0001"); window.scrollTo(0, 0);
   if (!old) segInput("EMPRESA").focus({ preventScroll: true });
 }
