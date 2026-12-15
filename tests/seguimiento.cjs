@@ -25,8 +25,11 @@ const fs = require('node:fs');
 
     // Al entrar se ven los pendientes. No cuentan los repetidos ni los antiguos por revisar.
     await nav('Seguimiento'); await page.locator('.seg-todos').waitFor();
-    assert.deepEqual(await page.locator('.seg-todo-box h2').allInnerTexts(), ['Equipos en taller 1', 'Entregados sin factura 0', 'Facturas sin enviar 0', 'Por cobrar hace más de 30 días 1']);
-    assert.match(await page.locator('.seg-todo-box', { hasText: 'más de 30' }).innerText(), /S\/ 590\.00[\s\S]*EMPRESA UNO SAC/);
+    assert.deepEqual(await page.locator('.seg-tile b').allInnerTexts(), ['1', '0', '0', '1']);
+    // Al entrar se ve la primera tarjeta con pendientes; al pulsar otra, su lista la reemplaza.
+    assert.match(await page.locator('.seg-todo-box h2').innerText(), /Equipos en taller/);
+    await page.locator('.seg-tile', { hasText: 'Por cobrar' }).click();
+    assert.match(await page.locator('.seg-todo-box').innerText(), /más de 30[\s\S]*S\/ 590\.00[\s\S]*EMPRESA UNO SAC/);
     await page.getByRole('button', { name: 'Registros', exact: true }).click(); await page.locator('.seg-table').waitFor();
     assert.deepEqual(await page.locator('.seg-table thead th').evaluateAll(a => a.map(e => e.textContent)), C);
     assert.equal(C.length, 34);
