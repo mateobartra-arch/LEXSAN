@@ -48,10 +48,10 @@ function compraDrop(id) { compra.lines = compra.lines.filter(l => l.id !== id); 
 const compraLine = (id, field) => document.getElementById(`compra-${field}-${id}`);
 /* Redibuja las líneas conservando lo escrito. */
 function compraLines() {
-  const kept = compra.lines.map(l => ({ ...l, ...Object.fromEntries(["producto", "titulo", "tipo", "marca", "camion", "cantidad", "codigo", "zona", "nivel"].map(f => [f, compraLine(l.id, f)?.value])) }));
+  const kept = compra.lines.map(l => ({ ...l, ...Object.fromEntries(["producto", "titulo", "tipo", "marca", "camion", "cantidad", "codigo", "zona", "nivel"].map(f => [f, compraLine(l.id, f)?.value]).filter(([, v]) => v !== undefined)) }));
   const products = db.inventory.map((p, i) => ({ p, i })).sort((a, b) => a.p.name.localeCompare(b.p.name, "es") || String(a.p.vehicle).localeCompare(String(b.p.vehicle), "es"));
   const zones = [...new Set(db.inventory.flatMap(p => LexInventory.locations(p).map(x => x.zone)))].filter(Boolean);
-  const types = [...new Set(["Radiador", "Intercooler", "Tina", "Insumo", ...db.inventory.map(p => p.category)])].filter(Boolean);
+  const types = [...new Set(["Radiador", "Intercooler", "Tina", "Insumo", "Otro", ...db.inventory.map(p => p.category)])].filter(Boolean);
   document.getElementById("compra-lines").innerHTML = kept.map(l => `<fieldset class="compra-line" id="compra-row-${l.id}"><div class="inv-fields">
     <label class="compra-which">Producto<select id="compra-producto-${l.id}" onchange="compraLines()"><option value="">— Producto nuevo (no está en el inventario) —</option>${products.map(({ p, i }) => `<option value="${i}" ${l.producto === String(i) ? "selected" : ""}>${esc([p.name, p.vehicle || p.brand].filter(Boolean).join(" · "))} (${esc(p.code)})</option>`).join("")}</select></label>
     ${l.producto ? "" : `<label>Título del producto nuevo<input id="compra-titulo-${l.id}" maxlength="160" placeholder="Radiador" value="${esc(l.titulo || "")}"></label><label>Tipo<select id="compra-tipo-${l.id}">${types.map(t => `<option ${l.tipo === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label><label>Marca<input id="compra-marca-${l.id}" maxlength="100" value="${esc(l.marca || "")}"></label><label>Camión / modelo compatible<input id="compra-camion-${l.id}" maxlength="160" value="${esc(l.camion || "")}"></label>`}
@@ -78,11 +78,11 @@ async function compraRead(input) {
     compra.preview = URL.createObjectURL(compra.file);
     document.getElementById("compra-doc").innerHTML = `<img src="${compra.preview}" alt="Comprobante">`;
     const data = compraQR(await compraDecode(canvas) || "");
-    if (!data) { estado.textContent = "No se pudo leer el QR (foto borrosa o sin QR). Completa los datos a mano; el comprobante igual queda guardado."; return; }
-    const set = (id, value) => { const box = document.getElementById(id); if (value && !box.value.trim()) box.value = value; };
-    set("compra-ruc", data.ruc); set("compra-numero", data.numero); set("compra-emision", data.fecha);
-    compraSupplierName();
-    estado.textContent = `QR de SUNAT leído: ${data.numero || "comprobante"} del RUC ${data.ruc}${data.total ? " por S/ " + data.total : ""}. Revisa y completa los productos.`;
+    const set = (id, value) => { const box = document.getElementById(id); if (box && value && !box.value.trim()) box.value = value; };
+    if (data) { set("compra-ruc", data.ruc); set("compra-numero", data.numero); set("compra-emision", data.fecha); compraSupplierName(); }
+    estado.textContent = data ? `QR de SUNAT leído: ${data.numero || "comprobante"} del RUC ${data.ruc}${data.total ? " por S/ " + data.total : ""}. Revisa y completa los productos.`
+      : "No se pudo leer el QR (foto borrosa o sin QR). Completa los datos a mano; el comprobante igual queda guardado.";
+    await compraIA(set, estado);
   } catch (error) { console.error(error); estado.textContent = error.message || "No se pudo leer el archivo."; }
   finally { compra.reading = false; }
 }
@@ -142,6 +142,49 @@ function compraQR(text) {
   const date = s => /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(s) ? s.split("/").map(n => n.padStart(2, "0")).reverse().join("-") : "";
   const serie = /^[A-Z]{1,2}\d{3}$/i.test(parts[2]) ? parts[2].toUpperCase() : "", numero = /^\d+$/.test(parts[3]) ? String(Number(parts[3])) : "";
   return { ruc: parts[0], numero: serie && numero ? serie + "-" + numero : "", fecha: parts.map(date).find(Boolean) || "", total: /^\d{1,3}(,\d{3})*(\.\d+)?$|^\d+(\.\d+)?$/.test(parts[5] || "") ? parts[5].replace(/,/g, "") : "" };
+}
+
+/* ---------- Lectura de productos con IA ---------- */
+// Dirección del intermediario (worker/LEEME.md). Vacío = lector apagado; el QR y lo manual siguen funcionando.
+const compraIAProd = "https://lexsan-ia.mateobartra.workers.dev";
+async function compraIA(set, estado) {
+  const url = window.lexsanIA || compraIAProd;
+  const token = url && compra.file ? (window.lexsanIA ? "prueba" : await (LexStore.mode !== "local" && LexStore.adapter?.idToken?.())) : "";
+  if (!url || !token) return;
+  const antes = estado.textContent;
+  estado.textContent = "Leyendo los productos con IA…";
+  try {
+    const imagen = await new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = bad; r.readAsDataURL(compra.file); });
+    const r = await fetch(url, { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify({ imagen }) });
+    const datos = await r.json().catch(() => ({}));
+    if (!r.ok) throw Error(datos.error || "El lector no respondió.");
+    if (!compra.active) return;
+    set("compra-proveedor", datos.proveedor); set("compra-ruc", datos.ruc); set("compra-numero", datos.numero);
+    set("compra-emision", datos.fecha); set("compra-guia", datos.guia);
+    // Solo propone líneas si aún no se escribió ninguna.
+    const first = compra.lines[0] && compra.lines.length === 1;
+    const blank = first && !compraLine(compra.lines[0].id, "producto")?.value && !compraLine(compra.lines[0].id, "titulo")?.value.trim() && !compraLine(compra.lines[0].id, "codigo")?.value.trim();
+    if (Array.isArray(datos.lineas) && datos.lineas.length && blank) {
+      compra.lines = datos.lineas.map(compraSugerir);
+      compraLines();
+    }
+    estado.textContent = `Lectura lista: ${datos.numero || "comprobante"} de ${datos.proveedor || "proveedor sin leer"}, ${datos.lineas?.length || 0} producto(s). Revisa y corrige antes de guardar.`;
+  } catch (error) { console.error(error); estado.textContent = `${antes} La IA no pudo leer los productos (${error.message})`.trim(); }
+}
+/* Para cada línea leída busca el producto en el inventario: primero por el código del proveedor
+   (quedó en compras anteriores), luego por camión y tipo cuando hay un solo candidato. */
+function compraSugerir(l) {
+  const plain = x => String(x || "").toLocaleLowerCase("es").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const code = plain(l.codigo);
+  let index = code ? db.inventory.findIndex(p => plain(p.description).includes(code) || (p.movements || []).some(m => plain(m.note).includes(code))) : -1;
+  if (index < 0 && l.vehiculo) {
+    const words = plain(l.vehiculo).split(/\s+/).filter(Boolean);
+    const near = db.inventory.map((p, i) => ({ i, ok: p.category === l.tipo && words.every(w => plain(`${p.name} ${p.vehicle} ${p.brand}`).includes(w)) })).filter(x => x.ok);
+    if (near.length === 1) index = near[0].i;
+  }
+  return { id: ++compra.seq, producto: index >= 0 ? String(index) : "",
+    titulo: l.tipo === "Radiador" ? "Radiador" : l.tipo === "Intercooler" ? "Panal de intercooler" : l.descripcion,
+    tipo: l.tipo, camion: l.vehiculo, cantidad: String(l.cantidad || 1), codigo: l.codigo };
 }
 
 /* ---------- Guardado ---------- */

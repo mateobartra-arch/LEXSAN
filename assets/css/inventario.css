@@ -88,3 +88,17 @@
 .compra-line .compra-which { grid-column: 1 / -1; }
 .compra-line .cz-x { position: absolute; top: 10px; right: 10px; }
 .inv-doc img { display: block; margin-top: 6px; max-width: 220px; max-height: 160px; border: 1px solid #d9e0e7; border-radius: 8px; cursor: zoom-in; }
+
+/* Paneles flotantes por tipo; los insumos como relación. */
+#inv-list { display: grid; gap: 18px; }
+.inv-panel { padding: 18px; background: #fff; border: 1px solid #e2e8ee; border-radius: 18px; box-shadow: 0 10px 28px #162c4014; }
+.inv-panel > h2 { margin: 0 0 14px; font-size: 18px; }
+.inv-panel > h2 small { margin-left: 6px; padding: 1px 9px; border-radius: 10px; background: #fff1ea; font-size: 13px; font-weight: 600; color: #c2410c; }
+.inv-panel .inv-card { box-shadow: none; }
+.inv-supplies { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 4px 22px; }
+.inv-supply { display: grid; grid-template-columns: 46px minmax(0, 1fr); gap: 1px 12px; align-items: center; padding: 8px 8px; border: 0; border-bottom: 1px solid #edf0f4; border-radius: 8px; background: none; font: inherit; text-align: left; color: inherit; cursor: pointer; }
+.inv-supply:hover, .inv-supply:focus-visible { background: #fff8f4; outline: none; }
+.inv-supply .inv-count { justify-self: center; }
+.inv-supply b { font-size: 14.5px; }
+.inv-supply small { grid-column: 2; font-size: 12.5px; color: #657586; }
+@media (max-width: 760px) { .inv-panel { padding: 14px; } }
