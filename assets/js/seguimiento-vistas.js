@@ -13,21 +13,26 @@ function segView(view) { seg.view = view; seg.tab = "all"; seg.limit = 100; segR
 
 /* ---------- Pendientes ---------- */
 function segTodo(list, found) {
-  document.getElementById("seg-count").textContent = "Lo que falta atender, con los filtros de arriba. Pulsa un registro para abrir su ficha.";
+  document.getElementById("seg-count").textContent = "Lo que falta atender. Toca una tarjeta para ver su lista y un registro para abrir su ficha.";
   const rows = found.filter(x => !x.r && !x.skip), oldest = (a, b) => (segAge(b) ?? -1) - (segAge(a) ?? -1);
   // Las fechas de envío se anotan desde hace poco: antes de eso no se pide.
   const since = seg.rows.filter(x => segGet(x, "FECHA ENVIO FACTURA")).map(x => segGet(x, "FECHA EMISION")).filter(Boolean).sort()[0] || "9";
   const groups = [
-    { key: "shop", title: "Equipos en taller", note: "Sin fecha de entrega. Primero los que llevan más tiempo.", rows: rows.filter(segIn.shop).sort(oldest) },
-    { key: "bill", title: "Entregados sin factura", note: "Ya se entregaron y aún no tienen número de factura.", rows: rows.filter(x => segGet(x, "FECHA ENTREGA") && !segInvoice(x) && !segClosed.test(segGet(x, "ESTADO"))).sort(oldest) },
-    { key: "send", title: "Facturas sin enviar", note: "Facturas por cobrar sin fecha de envío al cliente.", rows: rows.filter(x => segInvoice(x) && segOwes(x) && !segGet(x, "FECHA ENVIO FACTURA") && segGet(x, "FECHA EMISION") >= since).sort(oldest) },
-    { key: "late", title: "Por cobrar hace más de 30 días", note: "Desde la fecha de emisión. Primero las más antiguas.", rows: rows.filter(x => segOwes(x) && segAge(x) > 30).sort(oldest), money: true },
+    { key: "shop", tile: "En taller", title: "Equipos en taller", note: "Sin fecha de entrega. Primero los que llevan más tiempo.", rows: rows.filter(segIn.shop).sort(oldest) },
+    { key: "bill", tile: "Sin factura", title: "Entregados sin factura", note: "Ya se entregaron y aún no tienen número de factura.", rows: rows.filter(x => segGet(x, "FECHA ENTREGA") && !segInvoice(x) && !segClosed.test(segGet(x, "ESTADO"))).sort(oldest) },
+    { key: "send", tile: "Por enviar", title: "Facturas sin enviar", note: "Facturas por cobrar sin fecha de envío al cliente.", rows: rows.filter(x => segInvoice(x) && segOwes(x) && !segGet(x, "FECHA ENVIO FACTURA") && segGet(x, "FECHA EMISION") >= since).sort(oldest) },
+    { key: "late", tile: "Por cobrar +30 días", title: "Por cobrar hace más de 30 días", note: "Desde la fecha de emisión. Primero las más antiguas.", rows: rows.filter(x => segOwes(x) && segAge(x) > 30).sort(oldest), money: true },
   ];
   const item = x => `<div class="seg-todo-item"><button class="seg-link" onclick="segOpen('empresa',${esc(JSON.stringify(boardKey(x)))})">${esc(segName(x))}</button><button class="seg-todo-open" onclick="segEdit('${esc(x.id)}')"><span>${esc([segGet(x, "DESCRIPCION"), segGet(x, "PLACA"), segInvoice(x) ? segGet(x, "N° FACTURA") : "", segGet(x, "PROFORMA / COTIZACION") && "Cot. " + segGet(x, "PROFORMA / COTIZACION")].filter(Boolean).join(" · ") || "Sin descripción")}</span><em>${segDays(segAge(x))}</em><b>${segAmount(x) ? czMoney(segAmount(x)) : ""}</b></button></div>`;
-  list.innerHTML = `<div class="seg-todos">${groups.map(g => {
-    const open = seg.more[g.key], shown = open ? g.rows : g.rows.slice(0, 5), total = g.rows.reduce((n, x) => n + segCounted(x), 0);
-    return `<section class="seg-todo-box"><header><h2>${g.title} <small>${boardCount(g.rows.length)}</small></h2>${g.money && total ? `<b>${czMoney(total)}</b>` : ""}</header><p>${g.note}</p>${g.rows.length ? shown.map(item).join("") : '<p class="seg-todo-none">Nada pendiente.</p>'}${g.rows.length > 5 ? `<button class="button outline seg-todo-more" onclick="seg.more.${g.key}=${!open};segList()">${open ? "Ver menos" : "Ver los " + boardCount(g.rows.length)}</button>` : ""}</section>`;
-  }).join("")}</div>`;
+  // Cuatro tarjetas con el número de cada pendiente; abajo, solo la lista de la tarjeta elegida.
+  const pick = groups.find(g => g.key === seg.todo) || groups.find(g => g.rows.length) || groups[0];
+  const open = seg.more[pick.key], shown = open ? pick.rows : pick.rows.slice(0, 8);
+  const total = pick.money ? pick.rows.reduce((n, x) => n + segCounted(x), 0) : 0;
+  list.innerHTML = `<div class="seg-todos"><div class="seg-todo-tiles">${groups.map(g => {
+    const money = g.money ? g.rows.reduce((n, x) => n + segCounted(x), 0) : 0;
+    return `<button class="seg-tile ${g.key === pick.key ? "on" : ""}" onclick="seg.todo='${g.key}';segList()"><b>${boardCount(g.rows.length)}</b><span>${g.tile}</span><em>${money ? czMoney(money) : ""}</em></button>`;
+  }).join("")}</div>
+  <section class="seg-todo-box"><header><h2>${pick.title} <small>${boardCount(pick.rows.length)}</small></h2>${total ? `<b>${czMoney(total)}</b>` : ""}</header><p>${pick.note}</p>${pick.rows.length ? shown.map(item).join("") : '<p class="seg-todo-none">Nada pendiente aquí. Elige otra tarjeta.</p>'}${pick.rows.length > 8 ? `<button class="button outline seg-todo-more" onclick="seg.more.${pick.key}=${!open};segList()">${open ? "Ver menos" : "Ver los " + boardCount(pick.rows.length)}</button>` : ""}</section></div>`;
 }
 
 /* ---------- Ficha de empresa e historial de placa ---------- */

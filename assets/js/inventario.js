@@ -54,16 +54,39 @@ function invList() {
   const card = ({ p, index }) => `<article class="inv-card"><button onclick="invEdit(${index})" aria-label="Ver ${esc(p.name)}">${p.imagePath ? `<img class="inv-image" data-inv-image="${esc(p.imagePath)}" alt="${esc(p.name)}" loading="lazy">` : '<div class="inv-image inv-placeholder">Sin fotografía</div>'}<div class="inv-card-body"><span class="inv-count ${p.stock ? "" : "inv-zero"}">${p.stock ? `${p.stock} disponibles` : "Agotado"}</span><h2>${esc(p.name)}</h2><p>${esc([String(p.name).toLocaleLowerCase("es").includes(String(p.category || "").toLocaleLowerCase("es")) ? "" : p.category, p.brand, p.vehicle].filter(Boolean).join(" · "))}</p><p>${esc(p.code)}</p><p>${esc(LexInventory.locations(p).filter(x => x.quantity).map(x => `${invPlace(x)}: ${x.quantity}`).join(" / ") || "Sin existencias")}</p></div></button></article>`;
   // Los insumos van como relación simple: cantidad, nombre y su detalle, sin tarjetas.
   const supply = ({ p, index }) => `<button class="inv-supply" onclick="invEdit(${index})"><span class="inv-count ${p.stock ? "" : "inv-zero"}">${p.stock || ((p.description || "").includes("por confirmar") ? "¿?" : 0)}</span><b>${esc(p.name)}</b><small>${esc((p.description || "").split(". ").slice(0, 2).join(" · "))}</small></button>`;
-  // Un panel por tipo. El de Tinas (o cualquier tipo nuevo) aparece solo cuando exista su primer producto.
   const names = { Radiador: "Radiadores", Intercooler: "Intercoolers", Tina: "Tinas", Insumo: "Insumos", Otro: "Otros" };
   const order = [...new Set(["Radiador", "Intercooler", "Tina", ...db.inventory.map(p => p.category).filter(x => x && x !== "Insumo").sort((a, b) => a.localeCompare(b, "es")), "Insumo"])];
-  const panels = order.map(category => {
-    const inside = rows.filter(({ p }) => (p.category || "Radiador") === category)
-      .sort((a, b) => category === "Insumo" ? a.p.code.localeCompare(b.p.code, "es") : a.p.name.localeCompare(b.p.name, "es") || String(a.p.vehicle).localeCompare(String(b.p.vehicle), "es"));
-    if (!inside.length) return "";
-    return `<section class="inv-panel"><h2>${esc(names[category] || category)} <small>${inside.length}</small></h2>${category === "Insumo" ? `<div class="inv-supplies">${inside.map(supply).join("")}</div>` : `<div class="inv-grid">${inside.map(card).join("")}</div>`}</section>`;
-  }).join("");
-  document.getElementById("inv-list").innerHTML = panels || `<p>No hay productos que coincidan. Registra la primera pieza del almacén.</p>`;
+  const ordered = (category, inside) => inside.sort((a, b) => category === "Insumo" ? a.p.code.localeCompare(b.p.code, "es") : a.p.name.localeCompare(b.p.name, "es") || String(a.p.vehicle).localeCompare(String(b.p.vehicle), "es"));
+  // El cuerpo de una ventana: tarjetas para las piezas; los insumos, en relación agrupada por su categoría del conteo.
+  const body = (category, inside) => {
+    if (category !== "Insumo") return `<div class="inv-grid">${inside.map(card).join("")}</div>`;
+    const label = ({ p }) => { const t = (p.description || "").split(".")[0].trim(); return t && t.length <= 40 ? t : "Otros insumos"; };
+    const groups = [];
+    for (const r of inside) { const k = label(r); (groups.find(g => g.k === k) || groups[groups.push({ k, rows: [] }) - 1]).rows.push(r); }
+    return groups.map(g => `<h3 class="inv-sub">${esc(g.k)} <small>${g.rows.length}</small></h3><div class="inv-supplies">${g.rows.map(supply).join("")}</div>`).join("");
+  };
+  let html;
+  if (!query && !inv.view) {
+    // Portada: una ventana por tipo. La de un tipo nuevo aparece sola con su primer producto.
+    html = `<div class="inv-tiles">${order.map(category => {
+      const inside = db.inventory.filter(p => (p.category || "Radiador") === category);
+      if (!inside.length && !names[category]) return "";
+      const units = inside.reduce((n, p) => n + (p.stock || 0), 0);
+      return `<button class="inv-tile" onclick="inv.view=${esc(JSON.stringify(category))};invList()"><b>${esc(names[category] || category)}</b><span>${inside.length ? `${inside.length} ${inside.length === 1 ? "producto" : "productos"} · ${units} ${units === 1 ? "unidad" : "unidades"}` : "Aún sin productos"}</span><em>Abrir →</em></button>`;
+    }).join("")}</div>`;
+  } else if (inv.view) {
+    const inside = ordered(inv.view, rows.filter(({ p }) => (p.category || "Radiador") === inv.view));
+    html = `<div class="inv-crumb"><button class="button outline" onclick="inv.view='';inv.search='';invRender()">← Tipos</button><h2>${esc(names[inv.view] || inv.view)} <small>${inside.length}</small></h2></div>` +
+      (inside.length ? body(inv.view, inside) : `<p>${query ? "Nada coincide con la búsqueda en esta ventana." : "Aún no hay productos de este tipo. Usa «Registrar producto» o «Registrar compra»."}</p>`);
+  } else {
+    // Búsqueda desde la portada: resultados de todo el almacén, agrupados por tipo.
+    html = order.map(category => {
+      const inside = ordered(category, rows.filter(({ p }) => (p.category || "Radiador") === category));
+      if (!inside.length) return "";
+      return `<section class="inv-panel"><h2>${esc(names[category] || category)} <small>${inside.length}</small></h2>${body(category, inside)}</section>`;
+    }).join("") || `<p>No hay productos que coincidan. Registra la primera pieza del almacén.</p>`;
+  }
+  document.getElementById("inv-list").innerHTML = html;
   invLoadImages();
 }
 function invField(label, key, value, extra = "") { return `<label>${label}<input id="inv-${key}" value="${esc(value ?? "")}" ${extra}></label>`; }
@@ -92,7 +115,7 @@ async function invPersist(product) {
   if (index < 0) db.inventory.push(product); else db.inventory[index] = product;
   if (!LexStore.save(db)) throw Error("No se pudo guardar el producto.");
   await LexStore.flush();
-  inv.draft = null; inv.original = null; inv.busy = false; invRender();
+  inv.draft = null; inv.original = null; inv.busy = false; inv.view = product.category || "Radiador"; invRender();
   toast(LexStore.mode === "local" ? "Guardado en este navegador de prueba" : "Inventario sincronizado");
 }
 async function invSave(form) {

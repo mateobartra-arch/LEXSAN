@@ -17,7 +17,7 @@ function openClientImport() {
     preview.textContent = files.length ? "Leyendo archivos…" : "";
     if (!files.length) return;
     try {
-      const { readClientFiles } = await import("./client-file-reader.js?v=mxow053h");
+      const { readClientFiles } = await import("./client-file-reader.js?v=mxoxayfs");
       const result = await readClientFiles(files);
       if (!preview.isConnected || current !== selection) return;
       showClientImportPreview(preview, input, result);

@@ -9,7 +9,9 @@
 .seg-link { padding: 0; border: 0; background: none; font: inherit; color: #b23d0c; text-align: left; text-decoration: underline; text-decoration-color: #f1b79b; text-underline-offset: 3px; cursor: pointer; }
 .seg-link:hover { color: #7c2a07; }
 
-.seg-todos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.seg-todos { display: block; }
+/* En Pendientes solo queda el buscador: las pestañas y fechas son de Registros. */
+.seg-todo .seg-filters > #seg-groups, .seg-todo .seg-filters > .seg-row:last-child { display: none; }
 .seg-todo-box { padding: 16px 18px; background: #fff; border: 1px solid #e2e8ee; border-radius: 14px; }
 .seg-todo-box header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .seg-todo-box h2 { margin: 0; font-size: 16px; }
@@ -86,3 +88,12 @@
   .seg-visit { grid-template-columns: 1fr; gap: 4px; }
   .seg-tile strong { font-size: 18px; }
 }
+
+/* Pendientes: cuatro tarjetas y una sola lista a la vez. */
+.seg-todo-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.seg-tile { display: grid; gap: 2px; justify-items: start; padding: 16px 18px; border: 1px solid #e2e8ee; border-radius: 16px; background: #fff; box-shadow: 0 8px 22px #162c4010; font: inherit; text-align: left; color: inherit; cursor: pointer; transition: border-color .16s, box-shadow .16s; }
+.seg-tile:hover { border-color: #b3c1ce; }
+.seg-tile.on { border-color: #e87843; box-shadow: 0 10px 26px #e8784326; }
+.seg-tile b { font-size: 26px; line-height: 1.1; color: #17232f; }
+.seg-tile span { font-size: 13px; font-weight: 600; color: #647587; }
+.seg-tile em { min-height: 1em; font-style: normal; font-size: 12.5px; font-weight: 700; color: #c2410c; }
