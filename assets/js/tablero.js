@@ -50,9 +50,8 @@ function boardRender(list, found, span) {
     <section class="board-card board-wide"><h2>Empresas con mayor monto</h2>${boardBars(boardTop(rows), x => `boardOpen('all',${JSON.stringify(x.key)})`, "Sin registros.")}</section></div>
   <p class="board-note">Montos tal como están anotados: algunos incluyen IGV y otros no.${doubt ? ` No se suman ${boardCount(doubt)} registros repetidos o con monto dudoso.` : ""}${out ? ` No se cuentan ${boardCount(out)} registros sin fecha válida.` : ""}</p><div id="board-tip" role="status" hidden></div>`;
 }
-function boardToggle(on) { seg.board = on; seg.tab = "all"; seg.limit = 100; segRender(); window.scrollTo(0, 0); }
 /* De un indicador a sus registros, conservando los filtros. */
-function boardOpen(tab, search) { if (search) seg.search = [seg.search, search].filter(Boolean).join(" "); seg.board = false; seg.tab = tab; seg.limit = 100; segRender(); window.scrollTo(0, 0); }
+function boardOpen(tab, search) { if (search) seg.search = [seg.search, search].filter(Boolean).join(" "); seg.view = "list"; seg.tab = tab; seg.limit = 100; segRender(); window.scrollTo(0, 0); }
 /* Al pulsar una barra de tiempo, todo el tablero pasa a ese mes o día. */
 function boardDates(k) {
   if (k.length === 10) Object.assign(seg, { period: "day", from: k, to: "" });

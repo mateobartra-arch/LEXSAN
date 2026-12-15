@@ -79,3 +79,12 @@
  .inv-tools input { flex-basis: 100%; }
 }
 @media print { .portal-nav { display: none; } }
+
+/* Registro de compras. */
+.compra-sub { margin: 26px 0 10px; padding-bottom: 6px; border-bottom: 2px solid #f1c7b2; font-size: 15px; }
+#compra-estado { min-height: 1.2em; margin: 2px 0 10px; font-size: 14px; font-weight: 600; color: #526373; }
+#compra-doc img { max-width: 320px; max-height: 240px; border: 1px solid #d9e0e7; border-radius: 10px; margin-bottom: 12px; }
+.compra-line { position: relative; margin: 0 0 12px; padding: 14px 44px 4px 14px; border: 1px solid #e2e8ee; border-radius: 12px; background: #fff; }
+.compra-line .compra-which { grid-column: 1 / -1; }
+.compra-line .cz-x { position: absolute; top: 10px; right: 10px; }
+.inv-doc img { display: block; margin-top: 6px; max-width: 220px; max-height: 160px; border: 1px solid #d9e0e7; border-radius: 8px; cursor: zoom-in; }

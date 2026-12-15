@@ -17,7 +17,7 @@ const segGroups = { supermix: ["Supermix", /SUPERMIX/], raciemsa: ["Raciemsa", /
 const segGroup = x => x.group ||= Object.keys(segGroups).find(k => segGroups[k][1].test(segGet(x, "CUENTA"))) || "empresa";
 const segMain = ["FECHA EMISION", "EMPRESA", "DESCRIPCION", "PLACA", "COD", "PROFORMA / COTIZACION", "N° FACTURA", "SUBTOTAL SIN IGV", "TOTAL", "ESTADO", "FECHA PAGO", "ESTADO EQUIPO", "FECHA ENTREGA"];
 const segMonths = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
-const seg = { active: false, tab: "all", group: "", account: "", period: "", from: "", to: "", search: "", board: false, brief: localStorage.getItem("lexsan_seguimiento_vista") === "principales", pick: null, limit: 100, history: null, edited: new Map(), revisions: new Map(), rows: [], draft: null, busy: false, stop: null, loading: null, error: "" };
+const seg = { active: false, tab: "all", group: "", account: "", period: "", from: "", to: "", search: "", view: "todo", focus: null, more: {}, brief: localStorage.getItem("lexsan_seguimiento_vista") === "principales", pick: null, limit: 100, history: null, edited: new Map(), revisions: new Map(), rows: [], draft: null, busy: false, stop: null, loading: null, error: "" };
 const segGet = (x, column) => x.v[segAt[column]] ?? "";
 const segLetters = (x, column) => String(segGet(x, column)).toUpperCase().replace(/[^A-Z]/g, "");
 const segOwes = x => /^(P\.? ?PAGO|PENDIENTE|VENCIDO)/.test(segGet(x, "ESTADO"));
@@ -43,7 +43,7 @@ function segLoad() {
         seg.stop = LexStore.adapter.watchServices(list => {
           for (const { payload, revision } of list) if (revision > (seg.revisions.get(payload.id) || 0)) { seg.edited.set(payload.id, payload); seg.revisions.set(payload.id, revision); }
           segMerge(); resolve();
-          if (seg.active && !seg.draft) seg.pick ? segPickList() : segList();
+          if (seg.active && !seg.draft) seg.pick ? segPickList() : seg.focus ? segFocusRender() : segList();
         }, reject);
       });
     }
@@ -84,16 +84,16 @@ async function segStore(x) {
 
 /* ---------- Tabla ---------- */
 function segGo() {
-  if (seg.active && !seg.draft && !seg.pick) return;
+  if (seg.active && !seg.draft && !seg.pick && !seg.focus) return;
   if (inv.busy || inv.photoBusy || seg.busy) return;
   if ((invDirty() || segDirty()) && !confirm("¿Salir de la ficha sin guardar los cambios?")) return;
-  czLeave(); inv.draft = null; inv.active = false; seg.draft = null; seg.pick = null; seg.active = true; cz.view = "home"; cz.id = null; modal = null;
+  czLeave(); inv.draft = null; inv.active = false; seg.draft = null; seg.pick = null; seg.focus = null; seg.active = true; cz.view = "home"; cz.id = null; modal = null;
   segRender();
 }
 /* Al pasar a otra sección. Devuelve false si se decide seguir en la ficha. */
 function segLeave() {
   if (seg.busy || (segDirty() && !confirm("¿Salir de la ficha sin guardar los cambios?"))) return false;
-  seg.active = false; seg.draft = null; seg.pick = null; return true;
+  seg.active = false; seg.draft = null; seg.pick = null; seg.focus = null; return true;
 }
 async function segRender() {
   invNavigation();
@@ -105,9 +105,11 @@ async function segRender() {
     return;
   }
   if (!seg.active || seg.draft || seg.pick) return;
+  if (seg.focus) return segFocusRender();
   const years = [...new Set(seg.rows.map(x => segGet(x, "FECHA EMISION").slice(0, 4)))].filter(y => y >= "2019" && y <= iso().slice(0, 4)).sort().reverse();
   seg.periods = { "": "Todas", day: "Un día", range: "Rango de fechas", today: "Hoy", week: "Últimos 7 días", month: "Este mes", last: "Mes pasado", ...Object.fromEntries(years.map(y => ["y" + y, y])) };
-  page.innerHTML = `<section class="inv seg ${seg.board ? "seg-glass" : ""}"><div class="inv-head"><div><h1>${seg.board ? "Tablero" : "Seguimiento"}</h1><p id="seg-count"></p></div><div class="seg-headbuttons"><button class="button outline" onclick="boardToggle(${!seg.board})">${seg.board ? "Ver registros" : "Tablero"}</button><button class="button" onclick="segPick()">Registrar servicio</button></div></div>
+  const board = seg.view === "board", views = { todo: "Pendientes", list: "Registros", board: "Tablero" };
+  page.innerHTML = `<section class="inv seg seg-${seg.view} ${board ? "seg-glass" : ""}"><div class="inv-head"><div><h1>${board ? "Tablero" : "Seguimiento"}</h1><p id="seg-count"></p></div><div class="seg-headbuttons"><div class="seg-switch" role="group" aria-label="Vista">${Object.entries(views).map(([k, label]) => `<button aria-pressed="${seg.view === k}" onclick="segView('${k}')">${label}</button>`).join("")}</div>${seg.view === "list" ? '<button class="button outline" onclick="segExcel()">Descargar Excel</button>' : ""}<button class="button" onclick="segPick()">Registrar servicio</button></div></div>
     <div class="seg-filters"><div class="seg-chips" id="seg-groups"></div>
       <div class="seg-row"><input id="seg-search" class="seg-find" aria-label="Buscar en seguimiento" placeholder="Buscar empresa, placa, factura, cotización o cualquier dato" value="${esc(seg.search)}" oninput="segFilter('search',this.value)">
       <select id="seg-account" aria-label="Hoja o empresa" onchange="segFilter('account',this.value)"></select>
@@ -161,12 +163,15 @@ function segList() {
   document.getElementById("seg-tabs").innerHTML = Object.entries(segTabs).map(([id, label]) => `<button role="tab" aria-selected="${seg.tab === id}" class="${seg.tab === id ? "on" : ""}" onclick="seg.tab='${id}';seg.limit=100;segList()">${label} <small>${found.filter(segIn[id]).length}</small></button>`).join("");
   const rows = found.filter(segIn[seg.tab]), shown = rows.slice(0, seg.limit);
   document.getElementById("seg-count").textContent = `${rows.length.toLocaleString("en-US")} registros` + (seg.tab === "due" ? ` · ${czMoney(rows.reduce((sum, x) => sum + segCounted(x), 0))} según los montos anotados` : seg.tab === "review" ? " · pendientes antiguos del Excel: ábrelos, corrige el estado y guarda" : "");
-  if (seg.board) { document.getElementById("seg-count").textContent = "Pulsa un indicador o una barra para ver el detalle."; return boardRender(list, found, span); }
+  seg.shown = rows;
+  if (seg.view === "board") { document.getElementById("seg-count").textContent = "Pulsa un indicador o una barra para ver el detalle."; return boardRender(list, found, span); }
+  if (seg.view === "todo") return segTodo(list, found);
   const left = list.querySelector(".seg-table")?.scrollLeft || 0;
   const columns = seg.brief ? segMain : segColumns, months = tally(rows, segMonth); let month = null;
   const cell = (x, c) => {
-    if (c === "EMPRESA") return `<td class="seg-company"><button class="${segGet(x, c) ? "" : "seg-guess"}">${esc(segGet(x, c) || segWho(x))}</button>${x.twice ? "<small>¿Repetido en otra hoja?</small>" : ""}${x.d ? "<small>Revisar fecha</small>" : ""}${x.odd ? "<small>Revisar monto</small>" : ""}</td>`;
+    if (c === "EMPRESA") return `<td class="seg-company"><button class="${segGet(x, c) ? "" : "seg-guess"}" title="Ver la empresa" onclick="event.stopPropagation();segOpen('empresa',${esc(JSON.stringify(boardKey(x)))})">${esc(segGet(x, c) || segWho(x))}</button>${x.twice ? "<small>¿Repetido en otra hoja?</small>" : ""}${x.d ? "<small>Revisar fecha</small>" : ""}${x.odd ? "<small>Revisar monto</small>" : ""}</td>`;
     const text = esc(segShow(x, c));
+    if (c === "PLACA" && segPlate(x)) return `<td><button class="seg-link" title="Ver el historial de la placa" onclick="event.stopPropagation();segOpen('placa','${esc(segPlate(x))}')">${text}</button></td>`;
     return `<td class="${segClass(c)}">${c === "ESTADO" && text ? `<span class="seg-state ${segOwes(x) ? "due" : segGet(x, c) === "CANCELADO" ? "paid" : ""}">${text}</span>` : segLong.has(c) && text ? `<div title="${text}">${text}</div>` : text}</td>`;
   };
   const line = x => {
@@ -180,6 +185,13 @@ const segMonth = x => { const f = x.late ? "" : segGet(x, "FECHA EMISION"); retu
 const segClass = c => c === "EMPRESA" ? "seg-company" : segLong.has(c) ? "seg-long" : segAmounts.has(c) ? "num" : "";
 
 /* ---------- Ficha ---------- */
+/* La ficha en secciones: primero lo que se llena a diario; el resto del Excel queda plegado, sin quitar columnas. */
+const segParts = [
+  ["Servicio", ["CUENTA", "FECHA EMISION", "EMPRESA", "RUC", "PROFORMA / COTIZACION", "CANT", "DESCRIPCION", "PLACA", "COD", "RECEPCION", "CELULAR"]],
+  ["Cobro", ["SUBTOTAL SIN IGV", "PRECIO", "TOTAL", "PRECIO CON DESCUENTO", "ESTADO", "N° FACTURA", "FECHA ENVIO FACTURA", "FECHA PAGO", "MEDIO PAGO", "N° OPERACION"]],
+  ["Entrega", ["ESTADO EQUIPO", "FECHA ENTREGA", "HORA ENTREGA"]],
+];
+const segOthers = segColumns.filter(c => !segParts.some(([, cols]) => cols.includes(c)));
 const segNew = values => ({ id: "n" + crypto.randomUUID(), at: new Date().toISOString(), v: segColumns.map(c => values[c] ?? "") });
 function segEdit(id, record) {
   const old = id && seg.rows.find(x => x.id === id);
@@ -194,7 +206,7 @@ function segEdit(id, record) {
       : `<input ${attrs} ${segAmounts.has(c) ? 'inputmode="decimal"' : ""} ${segSuggest.has(c) ? `list="seg-list-${i}" autocomplete="off"` : ""} value="${esc(value)}">`}${segSuggest.has(c) ? `<datalist id="seg-list-${i}">${options(c).map(o => `<option value="${esc(o)}"></option>`).join("")}</datalist>` : ""}</label>`;
   };
   document.getElementById("page").innerHTML = `<section class="inv seg"><div class="inv-head"><h1>${old ? "Ficha de servicio" : "Registrar servicio"}</h1><button class="button outline" onclick="segBack()">Volver</button></div>
-    <form class="inv-form seg-form" autocomplete="off" onsubmit="event.preventDefault();segSave()"><div class="seg-bar"><button type="button" class="button outline" onclick="segMark('delivered')">Entregado hoy</button><button type="button" class="button outline" onclick="segMark('paid')">Pagado hoy</button><button class="button" id="seg-save">Guardar</button><p id="seg-error" class="inv-error" role="alert"></p></div><div class="inv-fields">${segColumns.map(field).join("")}</div></form></section>`;
+    <form class="inv-form seg-form" autocomplete="off" onsubmit="event.preventDefault();segSave()"><div class="seg-bar"><button type="button" class="button outline" onclick="segMark('delivered')">Entregado hoy</button><button type="button" class="button outline" onclick="segMark('paid')">Pagado hoy</button>${old ? segFormLinks(x) : ""}<button class="button" id="seg-save">Guardar</button><p id="seg-error" class="inv-error" role="alert"></p></div>${segParts.map(([title, cols]) => `<h2 class="seg-part">${title}</h2><div class="inv-fields">${cols.map(c => field(c, segAt[c])).join("")}</div>`).join("")}<details class="seg-others" ${segOthers.some(c => segGet(x, c) !== "") ? "open" : ""}><summary>Otros datos del Excel (guías, O.C., comisión, observaciones…)</summary><div class="inv-fields">${segOthers.map(c => field(c, segAt[c])).join("")}</div></details></form></section>`;
   seg.draft.start = segValues().join("\u0001"); window.scrollTo(0, 0);
   if (!old) segInput("EMPRESA").focus({ preventScroll: true });
 }
