@@ -26,7 +26,7 @@ const LexQuoteTemplates = (() => {
   // Filas de la tabla que identifican cada componente.
   const M = {
     radMant: ["Mantenimiento de radiador de H2O", "Evaluación, mantenimiento de radiador de H2O", "Mantenimiento, evaluación de radiador de H2O", "Mantenimiento, presurizado de radiador de H2O"],
-    radRep: ["Mantenimiento, reparación de radiador de H2O", "Mantenimiento, sondeo, reparación de radiador de H2O", "Mantenimiento, sondeo de radiador de H2O", "Evaluación, mantenimiento, reparación de radiador de H2O", "Evaluación, mantenimiento y reparación de radiador de H2O"],
+    radRep: ["Mantenimiento, reparación de radiador de H2O", "Mantenimiento, sondeo, reparación de radiador de H2O", "Mantenimiento, sondeo de radiador de H2O", "Mantenimiento, sondeo de core (radiador)", "Evaluación, mantenimiento, reparación de radiador de H2O", "Evaluación, mantenimiento y reparación de radiador de H2O"],
     icMant: ["Mantenimiento de intercooler", "Evaluación, mantenimiento de intercooler", "Mantenimiento, evaluación de intercooler", "Mantenimiento, presurizado de intercooler"],
     icRep: ["Mantenimiento, reparación de intercooler", "Mantenimiento, sondeo, reparación de intercooler", "Evaluación, mantenimiento, reparación de intercooler"],
     desmontaje: ["Desmontaje y montaje de radiador completo"],
@@ -116,6 +116,6 @@ const LexQuoteTemplates = (() => {
     ["Equipos utilizados", "Hidrolavadora", "hora"], ["Equipos utilizados", "Taladro de banco", "hora"],
     ["Mano de obra", "Técnico especializado primero", "hora"], ["Mano de obra", "Técnico especializado segundo", "hora"],
   ].map(([group, desc, unit]) => ({ group, desc, unit }));
-  return { templates, notes, items, costs, sale, variable };
+  return { templates, notes, items, costs, sale, variable, rows: M };
 })();
 if (typeof module !== "undefined") module.exports = LexQuoteTemplates;

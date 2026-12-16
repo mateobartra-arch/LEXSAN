@@ -317,3 +317,8 @@
 .sheet .sh-sale .ed-wide, .sheet .sh-sale span { flex: 1; }
 .sheet-venta .bk { margin-top: 8px; }
 .sheet-venta .sh-nocambios { margin-top: 14px; }
+
+/* Segunda hoja: confirmación del servicio llenado desde la tabla. */
+.sheet .cz-tpl-ok { background: #eaf7ee; border-color: #3f9a5b; }
+.sheet .cz-tpl-ok span { color: #1f5f33; font-size: 12.5px; }
+.sheet .cz-tpl-change select { font-size: 12px; padding: 2px 6px; }

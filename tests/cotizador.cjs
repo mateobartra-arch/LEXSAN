@@ -92,8 +92,16 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
  await page.evaluate(()=>{const c=document.createElement("canvas");c.width=480;c.height=340;const g=c.getContext("2d");const gr=g.createLinearGradient(0,0,480,340);gr.addColorStop(0,"#9aa4ad");gr.addColorStop(1,"#4b555e");g.fillStyle=gr;g.fillRect(0,0,480,340);g.strokeStyle="#ddd";for(let x=20;x<460;x+=12){g.beginPath();g.moveTo(x,30);g.lineTo(x,310);g.stroke();}g.fillStyle="#fff";g.font="bold 28px Arial";g.fillText("FOTO DE PRUEBA",110,180);addQuotePhoto(czCurrent(),c.toDataURL("image/jpeg",.85));czRender();});
  assert.equal(await sheet(0).locator(".sh-items .sh-cellphotos img").count(),1);
  assert.equal(await sheet(1).locator("img:not(.lh-logo img)").count(),0);
+ // NOTA 01 fija en la general, aunque la tabla aún no tenga un servicio reconocido.
+ assert.match(await sheet(1).locator(".sh-notes li").first().innerText(),/^Los costos calculados son variables/);
+ assert.match(await sheet(1).locator(".cz-tplbar").innerText(),/Si no se reconoció, elige aquí/);
  await sheet(1).locator(".cz-tplbar select").selectOption("lx-rad-rep");
  assert.match(await sheet(1).locator(".sh-item input").first().inputValue(),/EVALUACIÓN, MANTENIMIENTO Y REPARACIÓN DE RADIADOR DE H2O/);
+ // Ya llenada: no se vuelve a elegir, solo se confirma.
+ assert.match(await sheet(1).locator(".cz-tpl-ok").innerText(),/Llenada con Radiador – reparación/);
+ // Descripciones de la lista o escritas a mano que no son exactas también se reconocen.
+ assert.deepEqual(await page.evaluate(()=>["Mantenimiento, sondeo de core (radiador)","mantto radiador","Reparacion de intercooler","Evaluacion enfriador de aceite","Venta de radiador importado"].map(czCanonical)),
+  ["Mantenimiento, reparación de radiador de H2O","Mantenimiento de radiador de H2O","Mantenimiento, reparación de intercooler","Mantenimiento de enfriador de aceite",""]);
  // La primera descarga registra al cliente sin cambiar cuentas ni condiciones editadas.
  await page.evaluate(()=>{const t=czCurrent();t.quote.bankAccounts=[{holder:"CUENTA ELEGIDA",bank:"BBVA",currency:"Soles",account:"999-999",cci:"CCI EDITADA"}];t.quote.conditions.payment="Condición personalizada";czRender();});
  assert.match(await download("cz-general.pdf"),/^COTIZACION Nº950-.* - TRANSPORTES PRUEBA NUEVA\.pdf$/);
