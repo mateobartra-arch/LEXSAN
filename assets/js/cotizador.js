@@ -250,7 +250,11 @@ function czTemplateBar(t, mode) {
   if (mode === "pdf") return "";
   const { own, builtin } = quoteTemplateChoices(), sm = czTypeOf(t) === "supermix";
   const list = [...own, ...builtin.filter(x => !!x.supermix === sm || (sm && x.match?.length))];
-  return `<div class="no-pdf cz-tplbar"><label>Servicio: <select onchange="czTemplate(this.value);this.value=''"><option value="">${t.quote.annex?.tpl ? "Cambiar servicio…" : "Elegir servicio…"}</option>${list.map(x => `<option value="${esc(x.id)}">${esc(x.label)}</option>`).join("")}</select></label><span>Se llena solo al elegir la descripción en la tabla. Puedes escribir y borrar líneas en la lista.</span></div>`;
+  const done = [...own, ...builtin].find(x => x.id === t.quote.annex?.tpl);
+  const select = label => `<select onchange="czTemplate(this.value);this.value=''"><option value="">${label}</option>${list.map(x => `<option value="${esc(x.id)}">${esc(x.label)}</option>`).join("")}</select>`;
+  // Con el servicio ya llenado desde la tabla, no se vuelve a elegir: solo se confirma (y se puede cambiar si hiciera falta).
+  if (done) return `<div class="no-pdf cz-tplbar cz-tpl-ok"><span>✓ Llenada con <b>${esc(done.label)}</b> según la descripción de la tabla. Revisa y corrige sobre la hoja.</span><label class="cz-tpl-change">${select("Cambiar…")}</label></div>`;
+  return `<div class="no-pdf cz-tplbar"><span>Esta hoja se llena sola al elegir la descripción en la tabla de la primera hoja. Si no se reconoció, elige aquí:</span>${select("Elegir servicio…")}</div>`;
 }
 function czNumberField(t, mode) {
   const yy = (t.quote.date || iso()).slice(2, 4);
@@ -366,8 +370,24 @@ function czPickContact(name) {
   const pick = document.querySelector(".cz-mini"); if (pick) pick.value = "";
 }
 /* Servicio automático según las filas de la tabla (lista de servicios de la asesora). */
+/* Lleva una descripción a la fila típica de su componente: «Mantenimiento, sondeo de core (radiador)»
+   o «reparacion radiador» se reconocen igual que las de la lista de la asesora. */
+function czCanonical(desc) {
+  const k = czKey(desc), M = LexQuoteTemplates.rows, fix = /repar|sondeo|solda|fuga/.test(k);
+  if (!k) return "";
+  if (/descart/.test(k)) return M.descarte[0];
+  if (/colector|tanque (inferior|superior)/.test(k) && !/combustible|aire/.test(k)) return /superior/.test(k) ? M.colSup[0] : M.colInf[0];
+  if (/desmontaje y montaje/.test(k)) return M.desmontaje[0];
+  if (/combustible/.test(k)) return "Mantenimiento, reparación de tanque de combustible";
+  if (/tanque de aire/.test(k)) return "Mantenimiento, reparación de tanque de aire";
+  if (/enfriador de caja/.test(k)) return "Mantenimiento, reparación de enfriador de caja";
+  if (/enfriador/.test(k)) return fix ? "Mantenimiento, reparación de enfriador de aceite" : "Mantenimiento de enfriador de aceite";
+  if (/intercooler/.test(k) && !/radiador/.test(k)) return fix ? M.icRep[0] : M.icMant[0];
+  if (/radiador|core|panal/.test(k) && !/intercooler/.test(k) && /manten|mantto|repar|sondeo|evalua|presuriz/.test(k)) return fix ? M.radRep[0] : M.radMant[0];
+  return "";
+}
 function czBestService(t) {
-  const keys = new Set(t.quote.lines.map(l => czKey(l.desc)).filter(Boolean));
+  const keys = new Set(t.quote.lines.flatMap(l => [czKey(l.desc), czKey(czCanonical(l.desc))]).filter(Boolean));
   let best = null;
   for (const tpl of LexQuoteTemplates.templates) {
     if (!tpl.match?.length || !tpl.match.every(group => group.some(d => keys.has(czKey(d))))) continue;
@@ -395,6 +415,7 @@ function czApplyService(t, tpl) {
   annex.notes = [...fixed, ...kept].join("\n");
   annex.tpl = tpl.id;
   annex.auto = { id: tpl.id, title: t.equipment, body: annex.body, notes: annex.notes };
+  czFixedNote(t);
   save();
 }
 /* Notas frecuentes para marcar: los hallazgos del servicio y los avisos generales. */
@@ -415,7 +436,7 @@ function czToggleNote(i, on) {
   const lines = String(annex.notes || "").split("\n").map(x => x.trim()).filter(Boolean).filter(x => czKey(x) !== czKey(text));
   if (on) lines.push(text);
   if (on && !lines.some(x => /costos calculados/i.test(x)) && czTypeOf(t) !== "supermix") lines.unshift(LexQuoteTemplates.variable);
-  annex.notes = lines.join("\n"); save(); czRefreshSheet(1);
+  annex.notes = lines.join("\n"); czFixedNote(t); save(); czRefreshSheet(1);
 }
 function czRefreshSheet(index) {
   const t = czCurrent(), old = document.querySelectorAll(".cz-paper .sheet")[index]; if (!t || !old) return;
@@ -541,6 +562,7 @@ function czLine(i, key, value) {
     else if (line.auto) { line.price = 0; delete line.auto; czShowPrice(i, 0); }
   }
   save(); czRefresh();
+  if (key === "desc" && document.querySelector(`#cz-lines option[value="${CSS.escape(value)}"]`)) czAutoService();
   if (key === "code") czHistoryRefresh();
 }
 function czDiscount(value) { const t = czCurrent(); if (!czEditable(t)) return; const n = czParse(value); if (!Number.isFinite(n) || n < 0) return; t.quote.discount = n; delete t.quote.grossTarget; save(); czRefresh(); }
@@ -851,10 +873,21 @@ async function czFolderLabel() {
 }
 
 /* ---------- Pintado ---------- */
+/* En la general, la NOTA 01 siempre es la de costos variables (pedido del 16/12/2026). */
+function czFixedNote(t) {
+  if (!t || czTypeOf(t) !== "general" || !czEditable(t)) return;
+  const annex = t.quote.annex ||= {}, lines = String(annex.notes || "").split("\n").map(x => x.trim()).filter(Boolean);
+  if (czKey(lines[0]) === czKey(LexQuoteTemplates.variable)) return;
+  annex.notes = [LexQuoteTemplates.variable, ...lines.filter(x => czKey(x) !== czKey(LexQuoteTemplates.variable))].join("\n");
+  if (annex.auto) annex.auto.notes = annex.notes;
+  // Un borrador recién abierto no se guarda solo por la nota: si se vuelve sin escribir nada, se descarta.
+  if (t !== cz.fresh) save();
+}
 function czRender() {
   document.body.classList.add("cz-only");
   const page = document.getElementById("page"); if (!page) return;
   const t = czCurrent();
+  if (cz.view === "edit") czFixedNote(t);
   if (cz.view === "edit" && !t) cz.view = "home";
   page.innerHTML = cz.view === "edit" ? czEditor(t) : czHome();
   czTopbar();
