@@ -28,8 +28,22 @@ const fs = require('node:fs');
     assert.deepEqual(await page.locator('.seg-tile b').allInnerTexts(), ['1', '0', '0', '1']);
     // Al entrar se ve la primera tarjeta con pendientes; al pulsar otra, su lista la reemplaza.
     assert.match(await page.locator('.seg-todo-box h2').innerText(), /Equipos en taller/);
+    // Por cobrar: una fila por empresa con su total; al abrirla, sus servicios para marcar y sumar.
     await page.locator('.seg-tile', { hasText: 'Por cobrar' }).click();
-    assert.match(await page.locator('.seg-todo-box').innerText(), /más de 30[\s\S]*S\/ 590\.00[\s\S]*EMPRESA UNO SAC/);
+    const company = page.locator('.seg-co', { hasText: 'EMPRESA UNO SAC' });
+    assert.match(await company.locator('.seg-co-head').innerText(), /EMPRESA UNO SAC[\s\S]*1 servicio[\s\S]*S\/ 590\.00/);
+    assert.equal(await page.locator('.seg-selbar.on').count(), 0);
+    await company.locator('.seg-co-btn').click();
+    await company.locator('.seg-owe-item input').first().check();
+    assert.match(await page.locator('#seg-selbar').innerText(), /1 servicio marcado[\s\S]*S\/ 590\.00/);
+    // Marcar la empresa marca todos sus servicios; «Quitar marcas» limpia la suma.
+    await page.locator('.seg-co', { hasText: 'EMPRESA UNO SAC' }).locator('.seg-co-head input').uncheck();
+    assert.equal(await page.locator('.seg-selbar.on').count(), 0);
+    await page.locator('.seg-co', { hasText: 'EMPRESA UNO SAC' }).locator('.seg-co-head input').check();
+    assert.match(await page.locator('#seg-selbar').innerText(), /590\.00/);
+    await page.getByRole('button', { name: 'Quitar marcas' }).click();
+    assert.equal(await page.locator('.seg-selbar.on').count(), 0);
+    assert.match(await page.locator('.seg-co', { hasText: 'EMPRESA UNO SAC' }).innerText(), /Ver la ficha y el estado de cuenta/);
     await page.getByRole('button', { name: 'Registros', exact: true }).click(); await page.locator('.seg-table').waitFor();
     assert.deepEqual(await page.locator('.seg-table thead th').evaluateAll(a => a.map(e => e.textContent)), C);
     assert.equal(C.length, 34);

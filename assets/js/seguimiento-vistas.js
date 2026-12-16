@@ -21,18 +21,58 @@ function segTodo(list, found) {
     { key: "shop", tile: "En taller", title: "Equipos en taller", note: "Sin fecha de entrega. Primero los que llevan más tiempo.", rows: rows.filter(segIn.shop).sort(oldest) },
     { key: "bill", tile: "Sin factura", title: "Entregados sin factura", note: "Ya se entregaron y aún no tienen número de factura.", rows: rows.filter(x => segGet(x, "FECHA ENTREGA") && !segInvoice(x) && !segClosed.test(segGet(x, "ESTADO"))).sort(oldest) },
     { key: "send", tile: "Por enviar", title: "Facturas sin enviar", note: "Facturas por cobrar sin fecha de envío al cliente.", rows: rows.filter(x => segInvoice(x) && segOwes(x) && !segGet(x, "FECHA ENVIO FACTURA") && segGet(x, "FECHA EMISION") >= since).sort(oldest) },
-    { key: "late", tile: "Por cobrar +30 días", title: "Por cobrar hace más de 30 días", note: "Desde la fecha de emisión. Primero las más antiguas.", rows: rows.filter(x => segOwes(x) && segAge(x) > 30).sort(oldest), money: true },
+    { key: "owe", tile: "Por cobrar", title: "Por cobrar, por empresa", note: "Todo lo que falta pagar. Primero la empresa que más debe; tócala para ver sus servicios. Marca servicios para sumarlos.", rows: rows.filter(segOwes).sort(oldest), money: true },
   ];
   const item = x => `<div class="seg-todo-item"><button class="seg-link" onclick="segOpen('empresa',${esc(JSON.stringify(boardKey(x)))})">${esc(segName(x))}</button><button class="seg-todo-open" onclick="segEdit('${esc(x.id)}')"><span>${esc([segGet(x, "DESCRIPCION"), segGet(x, "PLACA"), segInvoice(x) ? segGet(x, "N° FACTURA") : "", segGet(x, "PROFORMA / COTIZACION") && "Cot. " + segGet(x, "PROFORMA / COTIZACION")].filter(Boolean).join(" · ") || "Sin descripción")}</span><em>${segDays(segAge(x))}</em><b>${segAmount(x) ? czMoney(segAmount(x)) : ""}</b></button></div>`;
   // Cuatro tarjetas con el número de cada pendiente; abajo, solo la lista de la tarjeta elegida.
   const pick = groups.find(g => g.key === seg.todo) || groups.find(g => g.rows.length) || groups[0];
   const open = seg.more[pick.key], shown = open ? pick.rows : pick.rows.slice(0, 8);
   const total = pick.money ? pick.rows.reduce((n, x) => n + segCounted(x), 0) : 0;
-  list.innerHTML = `<div class="seg-todos"><div class="seg-todo-tiles">${groups.map(g => {
+  const tiles = groups.map(g => {
     const money = g.money ? g.rows.reduce((n, x) => n + segCounted(x), 0) : 0;
     return `<button class="seg-tile ${g.key === pick.key ? "on" : ""}" onclick="seg.todo='${g.key}';segList()"><b>${boardCount(g.rows.length)}</b><span>${g.tile}</span><em>${money ? czMoney(money) : ""}</em></button>`;
-  }).join("")}</div>
-  <section class="seg-todo-box"><header><h2>${pick.title} <small>${boardCount(pick.rows.length)}</small></h2>${total ? `<b>${czMoney(total)}</b>` : ""}</header><p>${pick.note}</p>${pick.rows.length ? shown.map(item).join("") : '<p class="seg-todo-none">Nada pendiente aquí. Elige otra tarjeta.</p>'}${pick.rows.length > 8 ? `<button class="button outline seg-todo-more" onclick="seg.more.${pick.key}=${!open};segList()">${open ? "Ver menos" : "Ver los " + boardCount(pick.rows.length)}</button>` : ""}</section></div>`;
+  }).join("");
+  const body = pick.key === "owe" ? segOweBody(pick.rows, open)
+    : (pick.rows.length ? shown.map(item).join("") : '<p class="seg-todo-none">Nada pendiente aquí. Elige otra tarjeta.</p>') + (pick.rows.length > 8 ? `<button class="button outline seg-todo-more" onclick="seg.more.${pick.key}=${!open};segList()">${open ? "Ver menos" : "Ver los " + boardCount(pick.rows.length)}</button>` : "");
+  list.innerHTML = `<div class="seg-todos"><div class="seg-todo-tiles">${tiles}</div>
+  <section class="seg-todo-box"><header><h2>${pick.title} <small>${boardCount(pick.rows.length)}</small></h2>${total ? `<b>${czMoney(total)}</b>` : ""}</header><p>${pick.note}</p>${body}</section>${pick.key === "owe" ? '<div id="seg-selbar"></div>' : ""}</div>`;
+  if (pick.key === "owe") segSelBar();
+}
+
+/* Por cobrar agrupado por empresa: cuántos servicios, cuánto debe y desde cuándo; al tocarla se ven sus servicios. */
+function segOweBody(rows, all) {
+  seg.oweRows = rows;
+  if (!rows.length) return '<p class="seg-todo-none">Nadie debe nada con estos filtros.</p>';
+  const map = new Map();
+  for (const x of rows) { const k = boardKey(x); if (!map.has(k)) map.set(k, { k, name: segName(x), rows: [] }); map.get(k).rows.push(x); }
+  const companies = [...map.values()].map(g => ({ ...g, total: g.rows.reduce((n, x) => n + segCounted(x), 0), age: Math.max(-1, ...g.rows.map(x => segAge(x) ?? -1)) }))
+    .sort((a, b) => b.total - a.total || b.age - a.age);
+  const shown = all ? companies : companies.slice(0, 15);
+  const row = x => `<div class="seg-todo-item seg-owe-item"><input type="checkbox" class="seg-check" aria-label="Marcar para sumar" data-id="${esc(x.id)}" ${seg.sel.has(x.id) ? "checked" : ""} onchange="segOweCheck('${esc(x.id)}',this.checked)"><button class="seg-todo-open" onclick="segEdit('${esc(x.id)}')"><span>${esc([segGet(x, "DESCRIPCION"), segGet(x, "PLACA"), segInvoice(x) ? segGet(x, "N° FACTURA") : "", segGet(x, "PROFORMA / COTIZACION") && "Cot. " + segGet(x, "PROFORMA / COTIZACION")].filter(Boolean).join(" · ") || "Sin descripción")}</span><em>${segDays(segAge(x))}</em><b>${segAmount(x) ? czMoney(segAmount(x)) : ""}</b></button></div>`;
+  return shown.map(g => {
+    const openCo = seg.coOpen.has(g.k), all = g.rows.every(x => seg.sel.has(x.id)), key = esc(JSON.stringify(g.k));
+    return `<div class="seg-co ${openCo ? "open" : ""}"><div class="seg-co-head"><input type="checkbox" class="seg-check" aria-label="Marcar todos los servicios de ${esc(g.name)}" ${all ? "checked" : ""} onchange="segOweCheckCo(${key},this.checked)"><button class="seg-co-btn" onclick="segToggleCo(${key})" aria-expanded="${openCo}"><b>${esc(g.name)}</b><span>${g.rows.length} ${g.rows.length === 1 ? "servicio" : "servicios"}${g.age >= 0 ? ` · el más antiguo: <em class="${g.age > 30 ? "late" : ""}">${segDays(g.age)}</em>` : ""}</span></button><b class="seg-co-total">${czMoney(g.total)}</b></div>${openCo ? `<div class="seg-co-rows">${g.rows.map(row).join("")}<button class="seg-link seg-co-ficha" onclick="segOpen('empresa',${key})">Ver la ficha y el estado de cuenta de ${esc(g.name)} →</button></div>` : ""}</div>`;
+  }).join("") + (companies.length > 15 ? `<button class="button outline seg-todo-more" onclick="seg.more.owe=${!all};segList()">${all ? "Ver menos" : "Ver las " + boardCount(companies.length) + " empresas"}</button>` : "");
+}
+function segToggleCo(k) { seg.coOpen.has(k) ? seg.coOpen.delete(k) : seg.coOpen.add(k); segList(); }
+function segOweCheck(id, on) {
+  on ? seg.sel.add(id) : seg.sel.delete(id); segSelBar();
+  // La casilla de la empresa queda marcada cuando todos sus servicios lo están.
+  const co = document.querySelector(`.seg-owe-item input[data-id="${CSS.escape(id)}"]`)?.closest(".seg-co");
+  const head = co?.querySelector(".seg-co-head input");
+  if (head) head.checked = [...co.querySelectorAll(".seg-owe-item input")].every(b => b.checked);
+}
+function segOweCheckCo(k, on) {
+  for (const x of (seg.oweRows || []).filter(x => boardKey(x) === k)) on ? seg.sel.add(x.id) : seg.sel.delete(x.id);
+  segList();
+}
+function segOweClear() { seg.sel.clear(); segList(); }
+/* La suma de lo marcado, como al seleccionar celdas en Excel. */
+function segSelBar() {
+  const bar = document.getElementById("seg-selbar"); if (!bar) return;
+  const marked = seg.rows.filter(x => seg.sel.has(x.id)), sum = marked.reduce((n, x) => n + segAmount(x), 0);
+  bar.className = marked.length ? "seg-selbar on" : "seg-selbar";
+  bar.innerHTML = marked.length ? `<span><b>${marked.length}</b> ${marked.length === 1 ? "servicio marcado" : "servicios marcados"}${new Set(marked.map(boardKey)).size > 1 ? ` de ${new Set(marked.map(boardKey)).size} empresas` : ""}</span><b class="seg-selsum">${czMoney(sum)}</b><button class="button outline sm" onclick="segOweClear()">Quitar marcas</button>` : "";
 }
 
 /* ---------- Ficha de empresa e historial de placa ---------- */
