@@ -142,6 +142,7 @@ function czLeave() {
   if (t) { const i = db.tickets.indexOf(t); if (i >= 0) db.tickets.splice(i, 1); }
 }
 function czNextLabel(t) {
+  if (t.quote.manualNumber) return t.quote.manualNumber;
   const n = Number(t.quote.nextNumber || 0) || quoteSeriesMinimum(t, false);
   return n + "-" + String(t.quote.date || iso()).slice(2, 4);
 }
@@ -165,7 +166,7 @@ function czCopy(id) {
   for (const key of ["clientId", "equipment", "serial"]) t[key] = source[key];
   t.vehicle = structuredClone(source.vehicle || { brand: "", model: "" });
   Object.assign(t.quote, { ...structuredClone(source.quote), number: "", version: 1, czType: type, date: iso() });
-  for (const key of ["issuerName", "issuerRuc", "numberClientId", "nextNumber", "templateIds", "pdfFilename"]) delete t.quote[key];
+  for (const key of ["issuerName", "issuerRuc", "numberClientId", "nextNumber", "manualNumber", "templateIds", "pdfFilename"]) delete t.quote[key];
   t.copiedFrom = source.id;
   if (type === "informe") {
     infCopy(source, t); czStart(t, "Copia del informe " + source.report.number);
@@ -258,6 +259,9 @@ function czTemplateBar(t, mode) {
 }
 function czNumberField(t, mode) {
   const yy = (t.quote.date || iso()).slice(2, 4);
+  // Supermix: el código completo se escribe a mano, también después de descargar.
+  if (czTypeOf(t) === "supermix" && mode !== "pdf")
+    return `<input class="ed ed-num ed-code" id="cz-number" maxlength="30" value="${esc(t.quote.number || czNextLabel(t))}" onchange="czSetCode(this)" title="Código de la cotización: escríbelo como lo necesites">`;
   if (t.quote.number || mode === "pdf") return `<b>${esc(t.quote.number || "____-" + yy)}</b>`;
   const auto = quoteSeriesMinimum(t, false), shown = Number(t.quote.nextNumber || 0) || auto;
   return `<input class="ed ed-num" id="cz-number" inputmode="numeric" value="${shown}" onchange="czSetNumber(this)" title="Número de cotización: puedes cambiarlo"><b>-${esc(yy)}</b>`;
@@ -703,6 +707,26 @@ function czSetNumber(field) {
   czError(n < auto ? "Ojo: " + n + " es menor que el siguiente de la serie (" + auto + "). Revisa que no esté repetido." : "");
   save();
 }
+/* Código de Supermix escrito a mano. Vacío vuelve al siguiente de la serie. Un número simple del año
+   sigue la serie como siempre; cualquier otro código se usa tal cual y no la mueve. */
+function czSetCode(field) {
+  const t = czCurrent(); if (!czEditable(t)) return;
+  const q = t.quote, code = field.value.replace(/\s+/g, " ").trim().slice(0, 30), yy = iso().slice(2, 4);
+  if (q.number) {
+    if (code && code !== q.number) { event(t, "Código de cotización cambiado de " + q.number + " a " + code); q.number = code; }
+  } else {
+    delete q.manualNumber; delete q.nextNumber;
+    const plain = /^([1-9]\d{0,5})(?:-(\d{2}))?$/.exec(code), auto = quoteSeriesMinimum(t, false);
+    if (plain && (plain[2] || yy) === yy) { if (Number(plain[1]) !== auto) q.nextNumber = Number(plain[1]); }
+    else if (code) q.manualNumber = code;
+  }
+  const shown = q.number || czNextLabel(t), issuer = quoteIssuer(t).id;
+  field.value = shown;
+  const badge = document.querySelector(".cz-bar-title .cz-no"); if (badge) badge.textContent = "N.º " + shown;
+  const same = db.tickets.some(x => x !== t && x.quote?.number && czKey(x.quote.number) === czKey(shown) && quoteIssuer(x).id === issuer);
+  czError(same ? "Ojo: ya hay otra cotización con el código " + shown + "." : "");
+  save(); czFilenameRefresh(true);
+}
 function czClientId(value) {
   const t = czCurrent(); if (!czEditable(t)) return;
   const id = value.replace(/\D/g, ""), found = db.clients.find(c => c.id === id);
@@ -741,6 +765,57 @@ function czSetFilename(value) {
 function czFilenameRefresh(force = false) {
   const t = czCurrent(), field = document.getElementById("cz-filename");
   if (t && field && (force || document.activeElement !== field)) field.value = czFilename(t);
+}
+/* Cada hoja del PDF mide siempre A4. Si el contenido se pasa, primero se junta un poco y se achican las
+   fotos; si aun así no entra, sigue en otra hoja con su membrete y su pie, sin páginas casi en blanco. */
+function czPaginate(host) {
+  const limit = 1123 - 104;
+  const blocks = s => [...s.children].filter(e => !e.matches(".lh, .ft"));
+  const bottom = (e, s) => e.getBoundingClientRect().bottom - s.getBoundingClientRect().top;
+  const over = s => blocks(s).some(e => bottom(e, s) > limit);
+  const queue = [...host.querySelectorAll(".sheet")];
+  for (let turn = 0; queue.length && turn < 60; turn++) {
+    const s = queue.shift();
+    if (s.getBoundingClientRect().height <= 1123.5) continue;
+    s.classList.add("sh-tight");
+    // El margen del último bloque no debe alargar la hoja.
+    const fit = () => { if (over(s)) return false; s.style.height = "1123px"; return true; };
+    if (fit()) continue;
+    const fill = s.querySelectorAll(".sh-fill td"), photos = s.querySelectorAll(".sh-photos img, .sh-cellphotos img");
+    const full = fill[0]?.getBoundingClientRect().height || 0;
+    for (let h = full - 10; over(s) && h >= 60; h -= 10) fill.forEach(td => { td.style.height = h + "px"; });
+    const low = s.querySelector(".sh-photos") ? 150 : 110;
+    for (let h = 210; photos.length && over(s) && h >= low; h -= 10) photos.forEach(img => { img.style[img.closest(".sh-photos") ? "height" : "maxHeight"] = h + "px"; });
+    if (fit()) continue;
+    photos.forEach(img => { img.style.height = img.style.maxHeight = ""; });
+    // Sigue en otra hoja: se corta entre bloques, filas, pasos o fotos, nunca a la mitad de uno.
+    const body = blocks(s), next = s.cloneNode(false);
+    let from = body.findIndex(e => bottom(e, s) > limit), part = null;
+    const list = body[from].matches(".sh-list, .sh-photos, .sh-notes-wrap") ? body[from] : body[from].matches(".sm-cost, .sh-items") ? body[from].querySelector("tbody") : null;
+    if (list) {
+      const items = [...list.children];
+      let cut = items.findIndex(e => bottom(e, s) > limit);
+      if (cut < 0) cut = items.length - 1;
+      while (cut > 0 && items[cut - 1].matches(".sm-group, .sm-code")) cut--;
+      if (cut > 0) {
+        part = body[from].cloneNode(true);
+        const target = part.matches("table") ? part.querySelector("tbody") : part;
+        target.innerHTML = ""; target.append(...items.slice(cut));
+        if (part.tagName === "OL") part.start = cut + 1;
+        from++;
+      }
+    }
+    if (!part) {
+      // Las condiciones, los totales y las cuentas no se separan; un título no queda solo al final.
+      const start = [".sm-condh", ".sm-totals", ".bk"].map(x => body.findIndex(e => e.matches(x))).find(i => i > 0 && i < from);
+      if (start) from = start;
+      while (from > 0 && body[from - 1].matches(".sh-h3, .sh-item")) from--;
+      if (from === 0) continue;
+    }
+    next.append(s.querySelector(".lh").cloneNode(true), ...(part ? [part] : []), ...body.slice(from), s.querySelector(".ft").cloneNode(true));
+    next.classList.remove("sh-tight");
+    fit(); s.after(next); queue.unshift(next);
+  }
 }
 let czExporting = false;
 async function czPdf() {
@@ -785,7 +860,7 @@ async function czPdf() {
   host.innerHTML = czSheets(t, "pdf");
   document.body.appendChild(host);
     await Promise.all([...host.querySelectorAll("img")].map(img => img.complete ? null : new Promise(r => { img.onload = img.onerror = r; })));
-    if (t.report) await infLayout(host);
+    if (t.report) await infLayout(host); else czPaginate(host);
     const { exportSheets } = await import(new URL("assets/js/pdf-export.js", document.baseURI).href);
     const name = czFilename(t), blob = await exportSheets([...host.querySelectorAll(".sheet")], name, { blob: true });
     const saved = folder ? await czWriteFile(folder, name, blob) : false;

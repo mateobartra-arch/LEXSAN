@@ -59,7 +59,7 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
  // 2) Supermix: desglose con conceptos del catálogo, 16 %, precio total sin IGV.
  await page.getByRole("button",{name:"← Volver"}).click();
  await page.getByRole("button",{name:/Cotización Supermix/}).click();
- assert.equal(await page.locator("#cz-number").inputValue(),"5002");
+ assert.equal(await page.locator("#cz-number").inputValue(),"5002-"+yy);
  await sheet(0).getByPlaceholder("Ing. Nombre").fill("Ing. Prueba Supermix");
  await sheet(0).getByPlaceholder("MANTENIMIENTO Y REPARACION DE RADIADOR DE H2O").fill("Mantenimiento y reparación de radiador de H2O");
  await sheet(0).getByPlaceholder("SMIX-___").fill("SMIX-999");
@@ -69,7 +69,29 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
  assert.equal(await page.locator("#cz-t-price").innerText(),"156.60");
  await sheet(1).locator(".cz-tplbar select").selectOption("lx-supermix");
  assert.match(await sheet(1).locator("ol.sh-list").innerText(),/agua presurizada/);
+ // El código se escribe a mano; vacío vuelve al siguiente de la serie.
+ const code=async v=>{await page.locator("#cz-number").fill(v);await page.locator("#cz-number").blur();return page.locator("#cz-number").inputValue();};
+ assert.equal(await code("SMX 14/B"),"SMX 14/B");
+ assert.match(await page.locator("#cz-filename").inputValue(),/^COTIZACION NºSMX 14 B /);
+ assert.equal(await code(""),"5002-"+yy);
  assert.match(await download("cz-supermix.pdf"),new RegExp("^COTIZACION Nº5002-"+yy));
+ // Ya descargada, el código se puede corregir y la serie sigue igual.
+ assert.equal(await code("SMX-014"),"SMX-014");
+ assert.equal(await page.locator(".cz-bar-title .cz-no").innerText(),"N.º SMX-014");
+ assert.match(await download("cz-supermix-codigo.pdf"),/^COTIZACION NºSMX-014 /);
+ assert.match(await page.evaluate(()=>czSheets(czCurrent(),"pdf")),/<b>SMX-014<\/b>/);
+ assert.equal(await code("5002"),"5002");
+ assert.equal(await code("5002-"+yy),"5002-"+yy);
+ // Páginas del PDF: con fotos no sale una página extra casi en blanco.
+ const pages=file=>(require("node:fs").readFileSync("test-results/"+file,"latin1").match(/\/Type\s*\/Page\b/g)||[]).length;
+ assert.equal(pages("cz-supermix.pdf"),2);
+ const photos=n=>page.evaluate(n=>{const c=document.createElement("canvas");c.width=480;c.height=340;c.getContext("2d").fillRect(0,0,480,340);quotePhotos.set(czCurrent(),Array(n).fill(c.toDataURL("image/jpeg")));},n);
+ await photos(2);await download("cz-supermix-fotos.pdf");assert.equal(pages("cz-supermix-fotos.pdf"),2);
+ // Con muchas fotos sigue en otra hoja, con su membrete, las condiciones y las cuentas.
+ await photos(6);await download("cz-supermix-6fotos.pdf");assert.equal(pages("cz-supermix-6fotos.pdf"),3);
+ const last=await page.evaluate(()=>{const h=document.createElement("div");h.className="cz-export";h.innerHTML=czSheets(czCurrent(),"pdf");document.body.append(h);czPaginate(h);const s=[...h.querySelectorAll(".sheet")],r={heights:s.map(x=>x.getBoundingClientRect().height),photos:h.querySelectorAll(".sh-photos img").length,text:s.at(-1).innerText,lh:!!s.at(-1).querySelector(".lh")};h.remove();return r;});
+ assert.deepEqual(last.heights,[1123,1123,1123]);assert.equal(last.photos,6);assert.ok(last.lh);assert.match(last.text,/CONDICIONES[\s\S]*Forma de Pago[\s\S]*NO SE ACEPTAN CAMBIOS/);
+ await photos(0);
 
  // 3) General: cliente nuevo, número escrito a mano, total con IGV.
  await page.getByRole("button",{name:"← Volver"}).click();

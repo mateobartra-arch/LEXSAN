@@ -3,6 +3,12 @@
 import { jsPDF } from "jspdf";
 import html2canvas from "html2canvas";
 
+/* Un sobrante sin nada escrito no merece una página. */
+function blank(ctx, width, height) {
+  const { data } = ctx.getImageData(0, 0, width, height);
+  for (let i = 0; i < data.length; i += 4) if (data[i] < 245 || data[i + 1] < 245 || data[i + 2] < 245) return false;
+  return true;
+}
 export async function exportSheets(sheets, filename, options = {}) {
   const pdf = new jsPDF({ unit: "mm", format: "a4", compress: true });
   let first = true;
@@ -10,13 +16,14 @@ export async function exportSheets(sheets, filename, options = {}) {
     const canvas = await html2canvas(sheet, { scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false });
     // Una hoja más larga que A4 se reparte en varias páginas.
     const pageHeight = Math.round(canvas.width * 297 / 210);
-    for (let top = 0; top < canvas.height - 4; top += pageHeight) {
+    for (let top = 0; top === 0 || top < canvas.height - 8; top += pageHeight) {
       const slice = document.createElement("canvas");
       slice.width = canvas.width;
       slice.height = Math.min(pageHeight, canvas.height - top);
       const ctx = slice.getContext("2d");
       ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, slice.width, slice.height);
       ctx.drawImage(canvas, 0, top, canvas.width, slice.height, 0, 0, canvas.width, slice.height);
+      if (top > 0 && blank(ctx, slice.width, slice.height)) continue;
       if (!first) pdf.addPage();
       first = false;
       pdf.addImage(slice.toDataURL("image/jpeg", 0.9), "JPEG", 0, 0, 210, slice.height * 210 / canvas.width);
