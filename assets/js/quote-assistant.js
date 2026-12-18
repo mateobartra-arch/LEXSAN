@@ -42,12 +42,13 @@ ensureQuoteNumber = async function(t) {
     // Número escrito a mano: si es mayor que el automático, la serie continúa desde él;
     // si es menor (cotización atrasada o corrección), se usa tal cual sin mover la serie.
     const automatic = quoteSeriesMinimum(t, false), manual = Number(t.quote.nextNumber || 0);
-    const minimum = Math.max(automatic, manual), belowSeries = manual > 0 && manual < automatic;
+    const minimum = Math.max(automatic, manual), belowSeries = manual > 0 && manual < automatic, code = t.quote.manualNumber;
     quoteReservations.set(t, (async () => {
-      const number = belowSeries ? manual : LexStore.mode === "firebase"
+      const number = code ? 0 : belowSeries ? manual : LexStore.mode === "firebase"
         ? await LexStore.adapter.reserveIssuerQuoteNumber(issuer.id, minimum) : minimum;
       if (clientId !== t.clientId || quoteIssuer(t).id !== issuer.id) throw Error("Cambió el cliente o el emisor; vuelve a descargar.");
-      t.quote.number = String(number) + "-" + String(year).slice(-2);
+      // Un código escrito a mano (Supermix) se usa tal cual y no mueve la serie.
+      t.quote.number = code || String(number) + "-" + String(year).slice(-2);
       t.quote.numberClientId = clientId;
       t.quote.issuerId = issuer.id;
       t.quote.issuerName = issuer.name;

@@ -322,3 +322,14 @@
 .sheet .cz-tpl-ok { background: #eaf7ee; border-color: #3f9a5b; }
 .sheet .cz-tpl-ok span { color: #1f5f33; font-size: 12.5px; }
 .sheet .cz-tpl-change select { font-size: 12px; padding: 2px 6px; }
+/* PDF: hoja que se pasa por poco de A4 (czPaginate). */
+.cz-export .sheet.sh-tight { padding-bottom: 104px; }
+.sh-tight .bk { margin-top: 14px; }
+.sh-tight .bk th, .sh-tight .bk td { padding: 4px; }
+.sh-tight .sh-h3 { margin-top: 12px; margin-bottom: 8px; }
+.sh-tight .sh-list { line-height: 1.4; margin-bottom: 8px; }
+.sh-tight .sh-photos { margin: 8px 0; gap: 8px; }
+.sh-tight .sh-notes-wrap, .sh-tight .sm-wait { margin-top: 8px; margin-bottom: 8px; }
+.sh-tight .sm-price, .sh-tight .sh-terms, .sh-tight .sm-intro { margin-top: 14px; }
+.sh-tight .sh-nocambios { margin-top: 10px; }
+.sheet .ed-code { width: 150px; }
