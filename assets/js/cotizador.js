@@ -374,28 +374,55 @@ function czPickContact(name) {
   const pick = document.querySelector(".cz-mini"); if (pick) pick.value = "";
 }
 /* Servicio automático según las filas de la tabla (lista de servicios de la asesora). */
-/* Lleva una descripción a la fila típica de su componente: «Mantenimiento, sondeo de core (radiador)»
-   o «reparacion radiador» se reconocen igual que las de la lista de la asesora. */
+/* Lleva una descripción a las filas típicas de sus componentes: «Mantenimiento, sondeo de core (radiador)»
+   o «reparacion radiador» se reconocen igual que las de la lista de la asesora, y «mantenimiento de
+   radiador y reparación de intercooler» da las dos. Cada componente toma los verbos que lo preceden. */
 function czCanonical(desc) {
-  const k = czKey(desc), M = LexQuoteTemplates.rows, fix = /repar|sondeo|solda|fuga/.test(k);
-  if (!k) return "";
-  if (/descart/.test(k)) return M.descarte[0];
-  if (/colector|tanque (inferior|superior)/.test(k) && !/combustible|aire/.test(k)) return /superior/.test(k) ? M.colSup[0] : M.colInf[0];
-  if (/desmontaje y montaje/.test(k)) return M.desmontaje[0];
-  if (/combustible/.test(k)) return "Mantenimiento, reparación de tanque de combustible";
-  if (/tanque de aire/.test(k)) return "Mantenimiento, reparación de tanque de aire";
-  if (/enfriador de caja/.test(k)) return "Mantenimiento, reparación de enfriador de caja";
-  if (/enfriador/.test(k)) return fix ? "Mantenimiento, reparación de enfriador de aceite" : "Mantenimiento de enfriador de aceite";
-  if (/intercooler/.test(k) && !/radiador/.test(k)) return fix ? M.icRep[0] : M.icMant[0];
-  if (/radiador|core|panal/.test(k) && !/intercooler/.test(k) && /manten|mantto|repar|sondeo|evalua|presuriz/.test(k)) return fix ? M.radRep[0] : M.radMant[0];
-  return "";
+  const M = LexQuoteTemplates.rows, fixes = /repar|sondeo|solda|fuga/, cares = /manten|mantto|mtto|presuriz/;
+  let k = czKey(desc);
+  const collector = /colector|tanque (superior|inferior)/.test(k) && !(/intercooler/.test(k) && !/colector|radiador/.test(k));
+  // Vender o importar una pieza no es un servicio; cambiar el colector sí.
+  if (!k || (/\bventa\b|importad/.test(k) && !collector)) return [];
+  const fix = fixes.test(k);
+  if (/combustible/.test(k)) return ["Mantenimiento, reparación de tanque de combustible"];
+  if (/tanque de aire/.test(k)) return ["Mantenimiento, reparación de tanque de aire"];
+  if (/condensador/.test(k)) return fix ? [M.condensador[0]] : [];
+  if (/pan[ae]l enfriador/.test(k)) return fix ? [M.panel[0]] : [];
+  if (/enfriador/.test(k)) {
+    if (/\bcaja\b/.test(k)) return [fix ? (/cambio/.test(k) ? M.cambiosRep : M.cajaRep)[0] : M.cajaMant[0]];
+    if (/\ba c\b|acondicionado/.test(k)) return fix ? [M.acRep[0]] : [];
+    return [fix ? "Mantenimiento, reparación de enfriador de aceite" : "Mantenimiento de enfriador de aceite"];
+  }
+  if (!/radiador|intercooler/.test(k)) k = k.replace(/\b(core|panal)\b/, "radiador");
+  const found = [...k.matchAll(/radiador|intercooler/g)], out = [];
+  let verbs = "", end = 0;
+  found.forEach((m, i) => {
+    const before = k.slice(end, m.index); end = m.index + m[0].length;
+    if (/evalua|desmontaje/.test(before) || fixes.test(before) || cares.test(before)) verbs = before;
+    const own = i === found.length - 1 ? verbs + k.slice(end) : verbs;
+    if (m[0] === "intercooler") { if (fixes.test(own)) out.push(M.icRep[0]); else if (cares.test(own) || /evalua/.test(own)) out.push(M.icMant[0]); }
+    else if (collector) return;
+    else if (/descart/.test(k)) out.push(M.descarte[0]);
+    else if (fixes.test(own)) out.push(M.radRep[0]);
+    else if (cares.test(own)) out.push(M.radMant[0]);
+    else if (/desmontaje/.test(own)) out.push(M.desmontaje[0]);
+    else if (/evalua/.test(own)) out.push(M.radEval[0]);
+  });
+  // «Cambio de colector» sin decir cuál: en su lista es el superior, y el inferior cuando el intercooler va a mantenimiento.
+  if (collector) {
+    const up = /superior/.test(k), down = /inferior/.test(k);
+    if (up || (!down && !out.includes(M.icMant[0]))) out.push(M.colSup[0]);
+    if (down || (!up && out.includes(M.icMant[0]))) out.push(M.colInf[0]);
+  }
+  return out;
 }
 function czBestService(t) {
-  const keys = new Set(t.quote.lines.flatMap(l => [czKey(l.desc), czKey(czCanonical(l.desc))]).filter(Boolean));
+  const keys = new Set(t.quote.lines.flatMap(l => [l.desc, ...czCanonical(l.desc)].map(czKey)).filter(Boolean));
+  const score = tpl => tpl.match.length + (tpl.covers ? .5 : 0);
   let best = null;
   for (const tpl of LexQuoteTemplates.templates) {
     if (!tpl.match?.length || !tpl.match.every(group => group.some(d => keys.has(czKey(d))))) continue;
-    if (!best || tpl.match.length > best.match.length) best = tpl;
+    if (!best || score(tpl) > score(best)) best = tpl;
   }
   return best;
 }
@@ -627,7 +654,7 @@ function czLineOptions(t) {
   const count = new Map();
   for (const x of czPastQuotes(t)) for (const l of x.quote.lines) { const d = String(l.desc || "").trim(); if (d) count.set(d, (count.get(d) || 0) + 1); }
   const seen = new Set(), options = [];
-  const service = czTypeOf(t) === "venta" ? LexQuoteTemplates.sale.lines : LexQuoteTemplates.templates.flatMap(x => (x.match || []).map(g => g[0]));
+  const service = czTypeOf(t) === "venta" ? LexQuoteTemplates.sale.lines : LexQuoteTemplates.templates.flatMap(x => [...(x.match || []).map(g => g[0]), ...(x.options || [])]);
   for (const d of [...service, ...czLinePrices().map(x => x.desc), ...[...count].sort((a, b) => b[1] - a[1]).slice(0, 40).map(([d]) => d)]) {
     const k = czKey(d); if (!k || seen.has(k)) continue; seen.add(k); options.push(d);
   }

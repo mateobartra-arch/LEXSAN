@@ -123,7 +123,28 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
  assert.match(await sheet(1).locator(".cz-tpl-ok").innerText(),/Llenada con Radiador – reparación/);
  // Descripciones de la lista o escritas a mano que no son exactas también se reconocen.
  assert.deepEqual(await page.evaluate(()=>["Mantenimiento, sondeo de core (radiador)","mantto radiador","Reparacion de intercooler","Evaluacion enfriador de aceite","Venta de radiador importado"].map(czCanonical)),
-  ["Mantenimiento, reparación de radiador de H2O","Mantenimiento de radiador de H2O","Mantenimiento, reparación de intercooler","Mantenimiento de enfriador de aceite",""]);
+  [["Mantenimiento, reparación de radiador de H2O"],["Mantenimiento de radiador de H2O"],["Mantenimiento, reparación de intercooler"],["Mantenimiento de enfriador de aceite"],[]]);
+ // Cada servicio de la lista de la asesora (18/12/2026), escrito en una sola fila, llena el que le toca.
+ const asked={
+  "EVALUACIÓN DE RADIADOR DE H20":"rad-eval","EVALUACIÓN, MANTENIMIENTO DE RADIADOR DE H2O":"rad-mant","EVALUACIÓN, MANTENIMIENTO Y REPARACIÓN DE RADIADOR DE H20":"rad-rep",
+  "EVALUACIÓN, MANTENIMIENTO DE INTERCOOLER":"ic-mant","EVALUACIÓN, MANTENIMIENTO Y REPARACIÓN DE INTERCOOLER":"ic-rep",
+  "EVALUACIÓN Y  MANTENIMIENTO DE RADIADOR DE H2O E INTERCOOLER":"rad-ic-mant","EVALUACIÓN, MANTENIMIENTO Y REPARACIÓN DE RADIADOR DE H2O Y INTERCOOLER":"rad-ic-rep",
+  "EVALUACIÓN Y MANTENIMIENTO DE RADIADOR DE H2O Y REPARACIÓN DE INTERCOOLER":"rad-mant-ic-rep","EVALUACIÓN Y MANTENIMIENTO DE INTERCOOLER  Y REPARACIÓN DE RADIADOR":"ic-mant-rad-rep",
+  "Cambio de colector, mantenimiento, sondeo, reparación de radiador de h20":"colector-superior-solo","VENTA DE COLECTOR O TANQUE SUPERIOR DE RADIADOR DE H20":"colector-superior-solo","VENTA DE COLECTOR O TANQUE INFERIOR DE RADIADOR DE H2O":"colector-inferior-solo",
+  "EVALUACIÓN Y MANTENIMIENTO DE ENFRIADOR DE ACEITE":"enfriador-mant","EVALUACIÓN, MANTENIMIENTO Y REPARACIÓN DE ENFRIADOR DE ACEITE A/C":"enfriador-ac","EVALUACIÓN, MANTENIMIENTO, REPARACIÓN DE ENFRIADOR DE ACEITE DE CAJA DE CAMBIOS":"enfriador-caja-cambios",
+  "EVALUACIÓN Y MANTENIMIENTO DE ENFRIADOR DE CAJA":"enfriador-caja-mant","EVALUACIÓN, MANTENIMIENTO Y REPARACION DE ENFRIADOR DE CAJA":"enfriador-caja","EVALUACIÓN, MANTENIMIENTO Y REPARACIÓN DE CONDENSADOR DE AIRE":"condensador","EVALUACIÓN, MANTENIMIENTO Y REPARACIÓN DE PANEL ENFRIADOR":"panel-enfriador",
+  "Cambio de colector, mantenimiento, sondeo, reparación de radiador de h2o y reparación de intercooler":"colector-superior","Cambio de colector, mantenimiento, sondeo , reparación de radiador de h2o y mantenimiento de intercooler":"colector-inferior",
+  "VENTA DE COLECTOR O TANQUE INFERIOR DE RADIADOR DE H2O Y MANTENIMIENTO DE INTERCOOLER":"colector-inferior","CAMBIO DE COLECTOR O TANQUE SUPERIOR Y INFERIOR DE RADIADOR DE H20 Y REPARACIÓN DE INTERCOOLER":"colector-ambos",
+  "EVALUACIÓN, MANTENIMIENTO, REPARACIÓN DE INTERCOOLER Y DESMONTAJE MONTAJE DE RADIADOR COMPLETO":"ic-desmontaje","EVALUACIÓN DE RADIADOR DE H2O-DESCARTADO Y REPARACIÓN DE INTERCOOLER":"descarte",
+  "EVALUACION, MANTENIMIENTO, REPARACION DE TANQUE DE COMBUSTIBLE":"tanque-combustible","EVALUACIÓN, MANTENIMIENTO Y REPARACIÓN DE TANQUE DE AIRE":"tanque-aire",
+  "Venta de enfriador de aceite":null,"Panal de intercooler importado":null,
+ };
+ const service=lines=>page.evaluate(lines=>czBestService({quote:{lines:lines.map(desc=>({desc}))}})?.id.slice(3)||null,lines);
+ for(const [desc,id] of Object.entries(asked)) assert.equal(await service([desc]),id,desc);
+ // En filas separadas da lo mismo, y cada opción de la lista o título se reconoce a sí mismo.
+ assert.equal(await service(["Mantenimiento de radiador de H2O","Mantenimiento, reparación de intercooler"]),"rad-mant-ic-rep");
+ assert.equal(await service(["Colector o tanque superior de radiador de H2O","Mantenimiento, reparación de radiador de H2O"]),"colector-superior-solo");
+ assert.deepEqual(await page.evaluate(()=>LexQuoteTemplates.templates.filter(x=>x.match.length&&x.id!=="lx-rad-ic-rep-tanque").flatMap(x=>[x.title,...(x.options||[])].map(desc=>[desc,x.id,czBestService({quote:{lines:[{desc}]}})?.id])).filter(([,a,b])=>a!==b)),[]);
  // La primera descarga registra al cliente sin cambiar cuentas ni condiciones editadas.
  await page.evaluate(()=>{const t=czCurrent();t.quote.bankAccounts=[{holder:"CUENTA ELEGIDA",bank:"BBVA",currency:"Soles",account:"999-999",cci:"CCI EDITADA"}];t.quote.conditions.payment="Condición personalizada";czRender();});
  assert.match(await download("cz-general.pdf"),/^COTIZACION Nº950-.* - TRANSPORTES PRUEBA NUEVA\.pdf$/);
