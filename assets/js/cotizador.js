@@ -544,7 +544,7 @@ function czEditor(t) {
       <span class="cz-hint">${locked ? "Cotización aprobada: solo lectura. Usa «Copiar» en la lista para hacer otra." : "Escribe en los recuadros amarillos. El amarillo no sale en el PDF."}</span>
       <span id="cz-error" role="alert"></span>${locked ? "" : `<button class="button cz-pdf" onclick="czPdf()">↓ Descargar PDF</button>`}</div>
     <div class="cz-download-options no-pdf"><label>Nombre del archivo PDF<input id="cz-filename" value="${esc(czFilename(t))}" oninput="czSetFilename(this.value)" onblur="czFilenameRefresh(true)" ${locked ? "readonly" : ""}></label><div class="cz-destination"><span>Carpeta: <b id="cz-folder-name">Descargas</b></span>${czCanFolders() ? '<button class="button outline sm" onclick="czPickFolder()">Cambiar carpeta</button>' : '<small>El navegador gestiona dónde guardar la descarga.</small>'}</div></div>
-    ${czTypeOf(t) === "raciemsa" ? `<div class="cz-tax-preview no-pdf"><span>Referencia interna · no aparece en el PDF</span><span>IGV (18 %): <b id="cz-preview-igv">${czMoney(calc(t).igv)}</b></span><span>Total con IGV: <b id="cz-preview-total">${czMoney(calc(t).gross)}</b></span></div>` : ""}
+    ${["raciemsa", "supermix"].includes(czTypeOf(t)) ? `<div class="cz-tax-preview no-pdf"><span>Referencia interna · no aparece en el PDF</span><span>IGV (18 %): <b id="cz-preview-igv">${czMoney(calc(t).igv)}</b></span><span>Total con IGV: <b id="cz-preview-total">${czMoney(calc(t).gross)}</b></span></div>` : ""}
     <div class="cz-paper ${locked ? "is-locked" : ""}">${czSheets(t, locked ? "pdf" : "edit")}</div>
   </section>`;
 }
@@ -738,13 +738,17 @@ function czSetNumber(field) {
    sigue la serie como siempre; cualquier otro código se usa tal cual y no la mueve. */
 function czSetCode(field) {
   const t = czCurrent(); if (!czEditable(t)) return;
-  const q = t.quote, code = field.value.replace(/\s+/g, " ").trim().slice(0, 30), yy = iso().slice(2, 4);
+  const q = t.quote, yy = iso().slice(2, 4);
+  let code = field.value.replace(/\s+/g, " ").trim().slice(0, 30);
+  // «3023» o «N° 3023» se completa como 3023-26, para que Supermix y Raciemsa sigan la misma serie.
+  const plain = quoteSeriesNumber(code);
+  if (plain) code = plain.n + "-" + (plain.yy || (q.number && /-(\d{2})$/.exec(q.number)?.[1]) || yy);
   if (q.number) {
     if (code && code !== q.number) { event(t, "Código de cotización cambiado de " + q.number + " a " + code); q.number = code; }
   } else {
     delete q.manualNumber; delete q.nextNumber;
-    const plain = /^([1-9]\d{0,5})(?:-(\d{2}))?$/.exec(code), auto = quoteSeriesMinimum(t, false);
-    if (plain && (plain[2] || yy) === yy) { if (Number(plain[1]) !== auto) q.nextNumber = Number(plain[1]); }
+    const auto = quoteSeriesMinimum(t, false);
+    if (plain && (plain.yy || yy) === yy) { if (plain.n !== auto) q.nextNumber = plain.n; }
     else if (code) q.manualNumber = code;
   }
   const shown = q.number || czNextLabel(t), issuer = quoteIssuer(t).id;

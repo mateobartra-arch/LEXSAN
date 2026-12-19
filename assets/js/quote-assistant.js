@@ -24,12 +24,14 @@ function quoteIssuerPrint(t) {
   const issuer = quoteIssuer(t);
   return { name: issuer.name, ruc: issuer.ruc || "" };
 }
+/* Número de la serie dentro de un código: «3023», «3023-26», «N° 3023 - 2026». Un código con otras letras no cuenta. */
+function quoteSeriesNumber(code) {
+  const match = /^\s*(?:n\s*[°º.]*\s*)?0*([1-9]\d{0,5})(?:\s*[-\/]\s*(\d{2}|20\d{2}))?\s*$/i.exec(String(code || ""));
+  return match ? { n: Number(match[1]), yy: match[2] ? match[2].slice(-2) : "" } : null;
+}
 function quoteSeriesMinimum(t, includeOverride = true) {
   const issuer = quoteIssuer(t);
-  const used = db.tickets.filter(x => x !== t && x.quote?.number && quoteIssuer(x).id === issuer.id).map(x => {
-    const match = /^(\d+)-(\d{2})$/.exec(x.quote.number);
-    return match ? Number(match[1]) : 0;
-  });
+  const used = db.tickets.filter(x => x !== t && x.quote?.number && quoteIssuer(x).id === issuer.id).map(x => quoteSeriesNumber(x.quote.number)?.n || 0);
   return Math.max(1, Number(issuer.lastNumber || 0) + 1, ...used.map(n => n + 1), includeOverride ? Number(t.quote.nextNumber || 1) : 1);
 }
 ensureQuoteNumber = async function(t) {

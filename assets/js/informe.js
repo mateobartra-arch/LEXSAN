@@ -92,9 +92,13 @@ function infUnit(value) {
   t.serial = value.trim(); save();
   document.querySelectorAll(".inf-unit").forEach(e => { e.textContent = t.serial; });
 }
-function infNumber(value) {
-  infSet("number", value.trim());
-  document.querySelectorAll(".inf-no").forEach(e => { e.textContent = value.trim(); });
+/* El número se escribe en la portada o en el encabezado de cualquier hoja; las demás se actualizan solas. */
+function infNumber(field) {
+  const t = czCurrent(); if (!czEditable(t)) return;
+  const number = field.value.trim();
+  infSet("number", number);
+  document.querySelectorAll(".inf-no").forEach(e => { if (e !== field) e.value = number; });
+  czFilenameRefresh();
 }
 function infList(el, key) { infSet(key, [...el.querySelectorAll("li")].map(li => li.innerText.replace(/\s+/g, " ").trim()).filter(Boolean).join("\n")); }
 function infCell(i, key, value) { const t = czCurrent(); if (!czEditable(t)) return; t.report.rows[i][key] = value; save(); }
@@ -174,7 +178,9 @@ const infField = (mode, value, handler, label, cls = "") => mode === "pdf"
   ? `<div class="inf-text ${cls}">${esc(value ?? "")}</div>`
   : `<div class="inf-text ed-block ${cls}" contenteditable="true" role="textbox" aria-label="${esc(label)}" data-ph="${esc(label)}" oninput="if(!this.innerText.trim())this.textContent='';${handler}">${esc(value ?? "")}</div>`;
 const infValue = "this.innerText.trim()";
-const infHead = (t, unit = `<span class="inf-unit">${esc(t.serial)}</span>`) => `<header class="inf-head"><img src="${czIcon}" alt=""><div><b>LEXSAN RADIADORES</b><small>Especialistas en intercambio térmico</small></div><p><b>Informe N.º <span class="inf-no">${esc(t.report.number)}</span></b>${unit}<span class="inf-page"></span></p></header>`;
+const infNumberField = (t, mode, id = "") => mode === "pdf" ? esc(t.report.number)
+  : `<input class="ed inf-no" ${id ? `id="${id}"` : ""} maxlength="20" aria-label="Número de informe" title="Número del informe: puedes cambiarlo" value="${esc(t.report.number)}" oninput="infNumber(this)">`;
+const infHead = (t, mode, unit = `<span class="inf-unit">${esc(t.serial)}</span>`) => `<header class="inf-head"><img src="${czIcon}" alt=""><div><b>LEXSAN RADIADORES</b><small>Especialistas en intercambio térmico</small></div><p><b>Informe N.º ${infNumberField(t, mode)}</b>${unit}<span class="inf-page"></span></p></header>`;
 const infFoot = `<footer class="inf-foot"><span>Calle Libertador San Martín Mz. 16 Lt. 01, Zona H,<br>Semirural Pachacútec, Cerro Colorado, Arequipa</span><span>administracion@lexsanradiadores.com.pe<br>979 616 007 · 972 760 765</span></footer>`;
 function infCover(t, mode) {
   const r = t.report, pdf = mode === "pdf";
@@ -184,7 +190,7 @@ function infCover(t, mode) {
     <div class="inf-brand"><img src="${czIcon}" alt="LEXSAN Radiadores"><b>LEXSAN<br>RADIADORES</b></div>
     <p class="inf-claim"><b>Especialistas en intercambio térmico</b>Industria minera, automotriz, siderúrgica y cementera.<br>Centrales térmicas e hidráulicas.</p>
     <div class="inf-space">${pick}</div>
-    <div class="inf-number">N.º ${pdf ? esc(r.number) : `<input class="ed" id="inf-number" size="9" aria-label="Número de informe" value="${esc(r.number)}" oninput="infNumber(this.value)">`}</div>
+    <div class="inf-number">N.º ${infNumberField(t, mode, "inf-number")}</div>
     <h1>INFORME TÉCNICO FINAL</h1>
     ${infField(mode, t.equipment, `infTitle(${infValue})`, "Trabajo realizado", "inf-title")}
     <div class="inf-data">${row("Cliente", esc(czCompany(t)), czCompany(t))}${row("Atención", czContactField(t, mode), czPerson(t))}${row("Referencia", infField(mode, r.reference, `infSet('reference',${infValue})`, "Componente"), r.reference)}${row("Fecha", "Arequipa, " + czField(mode, czDate(t.quote.date), "czDateInput(this.value)", { size: 10 }), "fecha")}</div>${infFoot}</div>`;
@@ -211,7 +217,7 @@ function infBody(t, mode) {
     + section("Observaciones", list("notes", false, "Una observación por línea"))
     + section("Recomendaciones", list("recs", false, "Una recomendación por línea"))
     + section("Conclusión", list("conclusion", false, "Conclusión"), "inf-end");
-  return { count: n, html: `<div class="sheet inf-sheet inf-report">${mode === "pdf" ? infHead(t) : infHead(t, czField(mode, t.serial, "infUnit(this.value)", { id: "inf-unit", ph: "Unidad (opcional)", cls: "up", attrs: 'aria-label="Unidad"' }))}<div class="inf-body">${html}</div>${infFoot}</div>` };
+  return { count: n, html: `<div class="sheet inf-sheet inf-report">${mode === "pdf" ? infHead(t, mode) : infHead(t, mode, czField(mode, t.serial, "infUnit(this.value)", { id: "inf-unit", ph: "Unidad (opcional)", cls: "up", attrs: 'aria-label="Unidad"' }))}<div class="inf-body">${html}</div>${infFoot}</div>` };
 }
 function infPhotoSheets(t, mode, number) {
   const photos = t.report.figures, edit = mode !== "pdf";
@@ -219,12 +225,12 @@ function infPhotoSheets(t, mode, number) {
   const sheets = edit ? Math.floor(photos.length / infPhotosPerSheet) + 1 : Math.ceil(photos.length / infPhotosPerSheet);
   const slot = i => {
     const p = photos[i];
-    if (!p) return edit ? `<figure class="no-pdf"><label class="inf-photo inf-empty"><input type="file" accept="image/*" multiple aria-label="Agregar foto ${i + 1}" onchange="infAddPhotos(this.files)"><span>＋ Agregar foto<small>Clic, Ctrl + V o arrastrar</small></span></label><figcaption></figcaption></figure>` : "";
+    if (!p) return edit ? `<figure class="no-pdf"><label class="inf-photo inf-empty"><input type="file" accept="image/*" multiple aria-label="Agregar foto ${i + 1}" onchange="infAddPhotos(this.files)"><span>＋ Agregar foto<small>Clic, Ctrl + V o arrastrar</small></span></label><figcaption class="inf-hint">Aquí se escribe la descripción de la foto.</figcaption></figure>` : "";
     const tools = edit ? `<span class="no-pdf inf-photo-tools">${i ? `<button class="cz-x" title="Mover antes" aria-label="Mover foto ${i + 1} antes" onclick="infMovePhoto(${i})">‹</button>` : ""}<button class="cz-x" title="Quitar foto" aria-label="Quitar foto ${i + 1}" onclick="infRemovePhoto(${i})">×</button></span>` : "";
-    const caption = edit ? `<textarea class="ed inf-caption" rows="2" maxlength="90" aria-label="Descripción de la foto ${i + 1}" placeholder="Escribe la descripción de la foto" oninput="infCaption(${i},this.value)">${esc(p.caption)}</textarea>` : esc(p.caption);
+    const caption = edit ? `<textarea class="ed inf-caption" rows="3" maxlength="120" aria-label="Descripción de la foto ${i + 1}" placeholder="Escribe una pequeña descripción (opcional)" oninput="infCaption(${i},this.value)">${esc(p.caption)}</textarea>` : esc(p.caption);
     return `<figure><div class="inf-photo"><img data-inf-photo="${esc(p.path)}" alt="Foto ${i + 1}">${tools}</div><figcaption><b>Fig. ${i + 1}.</b> ${caption}</figcaption></figure>`;
   };
-  return Array.from({ length: sheets }, (_, s) => `<div class="sheet inf-sheet inf-photos">${infHead(t)}<h2><i>${number}.</i> Registro fotográfico</h2><div class="inf-grid">${Array.from({ length: infPhotosPerSheet }, (_, k) => slot(s * infPhotosPerSheet + k)).join("")}</div>${infFoot}</div>`).join("");
+  return Array.from({ length: sheets }, (_, s) => `<div class="sheet inf-sheet inf-photos">${infHead(t, mode)}<h2><i>${number}.</i> Registro fotográfico</h2><div class="inf-grid">${Array.from({ length: infPhotosPerSheet }, (_, k) => slot(s * infPhotosPerSheet + k)).join("")}</div>${infFoot}</div>`).join("");
 }
 function infSheets(t, mode) {
   const body = infBody(t, mode);
