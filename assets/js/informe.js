@@ -193,7 +193,7 @@ function infCover(t, mode) {
     <div class="inf-number">N.º ${infNumberField(t, mode, "inf-number")}</div>
     <h1>INFORME TÉCNICO FINAL</h1>
     ${infField(mode, t.equipment, `infTitle(${infValue})`, "Trabajo realizado", "inf-title")}
-    <div class="inf-data">${row("Cliente", esc(czCompany(t)), czCompany(t))}${row("Atención", czContactField(t, mode), czPerson(t))}${row("Referencia", infField(mode, r.reference, `infSet('reference',${infValue})`, "Componente"), r.reference)}${row("Fecha", "Arequipa, " + czField(mode, czDate(t.quote.date), "czDateInput(this.value)", { size: 10 }), "fecha")}</div>${infFoot}</div>`;
+    <div class="inf-data">${row("Cliente", esc(czCompany(t)), czCompany(t))}${row("Atención", czContactField(t, mode, "Elegir contacto…"), czPerson(t))}${row("Celular", czPhoneField(t, mode), t.quote.customer?.phone)}${row("Referencia", infField(mode, r.reference, `infSet('reference',${infValue})`, "Componente"), r.reference)}${row("Fecha", "Arequipa, " + czField(mode, czDate(t.quote.date), "czDateInput(this.value)", { size: 10 }), "fecha")}</div>${infFoot}</div>`;
 }
 function infTable(t, mode) {
   const r = t.report, edit = mode !== "pdf", filled = key => r.rows.some(x => String(x[key] || "").trim());
