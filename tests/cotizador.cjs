@@ -67,6 +67,10 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
  await pick.selectOption("cat:0");await pick.selectOption("cat:1");
  await sheet(0).locator(".sm-cost tbody tr").filter({hasText:"3.01"}).locator("input.ed-c").nth(1).fill("4");
  assert.equal(await page.locator("#cz-t-price").innerText(),"156.60");
+ // El IGV y el total con IGV se ven solo en pantalla, como en Raciemsa.
+ assert.equal(await page.locator("#cz-preview-igv").innerText(),"S/ 28.19");
+ assert.equal(await page.locator("#cz-preview-total").innerText(),"S/ 184.79");
+ assert.equal(await page.evaluate(()=>/cz-tax-preview|cz-preview|Referencia interna|184\.79/.test(czSheets(czCurrent(),"pdf"))),false);
  await sheet(1).locator(".cz-tplbar select").selectOption("lx-supermix");
  assert.match(await sheet(1).locator("ol.sh-list").innerText(),/agua presurizada/);
  // El código se escribe a mano; vacío vuelve al siguiente de la serie.

@@ -544,7 +544,7 @@ function czEditor(t) {
       <span class="cz-hint">${locked ? "Cotización aprobada: solo lectura. Usa «Copiar» en la lista para hacer otra." : "Escribe en los recuadros amarillos. El amarillo no sale en el PDF."}</span>
       <span id="cz-error" role="alert"></span>${locked ? "" : `<button class="button cz-pdf" onclick="czPdf()">↓ Descargar PDF</button>`}</div>
     <div class="cz-download-options no-pdf"><label>Nombre del archivo PDF<input id="cz-filename" value="${esc(czFilename(t))}" oninput="czSetFilename(this.value)" onblur="czFilenameRefresh(true)" ${locked ? "readonly" : ""}></label><div class="cz-destination"><span>Carpeta: <b id="cz-folder-name">Descargas</b></span>${czCanFolders() ? '<button class="button outline sm" onclick="czPickFolder()">Cambiar carpeta</button>' : '<small>El navegador gestiona dónde guardar la descarga.</small>'}</div></div>
-    ${czTypeOf(t) === "raciemsa" ? `<div class="cz-tax-preview no-pdf"><span>Referencia interna · no aparece en el PDF</span><span>IGV (18 %): <b id="cz-preview-igv">${czMoney(calc(t).igv)}</b></span><span>Total con IGV: <b id="cz-preview-total">${czMoney(calc(t).gross)}</b></span></div>` : ""}
+    ${["raciemsa", "supermix"].includes(czTypeOf(t)) ? `<div class="cz-tax-preview no-pdf"><span>Referencia interna · no aparece en el PDF</span><span>IGV (18 %): <b id="cz-preview-igv">${czMoney(calc(t).igv)}</b></span><span>Total con IGV: <b id="cz-preview-total">${czMoney(calc(t).gross)}</b></span></div>` : ""}
     <div class="cz-paper ${locked ? "is-locked" : ""}">${czSheets(t, locked ? "pdf" : "edit")}</div>
   </section>`;
 }
