@@ -22,6 +22,7 @@ Quinta tarjeta de la pantalla de cotizaciones, solo para Supermix. Misma dinámi
 
 - `assets/js/informe.js` (plantillas en `infTemplates`, solo redacción técnica) y `assets/css/informe.css`. Prueba: `node tests/informe.cjs`.
 - El número del informe se cambia en la portada o en el encabezado de cualquier hoja (`infNumber`), y cada foto lleva una descripción opcional de hasta 120 caracteres (pedido del 19/12/2026).
+- Contactos (19/12/2026): al elegir el contacto entra su celular (`czPickContact`), en el informe y en las cotizaciones. Nombres y celulares van solo en el catálogo privado, en el perfil del cliente: `contacts` (lista) y `phones` (nombre → celular).
 - El código de cada componente siempre se escribe a mano. La columna Hallazgo se agrega o se quita; lo vacío no sale en el PDF.
 - Las fotos usan el mismo guardado que el inventario (`inventoryPhotos`) y van en `report.figures`: `store.js` vacía todo campo llamado `photos`.
 

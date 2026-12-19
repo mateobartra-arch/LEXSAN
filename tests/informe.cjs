@@ -11,7 +11,7 @@ const fs = require('node:fs');
     await page.goto('http://127.0.0.1:4173');
     await page.evaluate(() => {
       db.clients.unshift({ id: '20999999991', type: 'ruc', name: 'CLIENTE PRUEBA SUPERMIX' });
-      db.quoteLibrary = { issuers: [{ id: 'pn', name: 'EMISOR DE PRUEBA', ruc: '10000000001', lastNumber: 5000, lines: [] }], profiles: { '20999999991': { segment: 'supermix', issuer: 'pn', contacts: ['Ing. Uno', 'Ing. Dos'] } } };
+      db.quoteLibrary = { issuers: [{ id: 'pn', name: 'EMISOR DE PRUEBA', ruc: '10000000001', lastNumber: 5000, lines: [] }], profiles: { '20999999991': { segment: 'supermix', issuer: 'pn', contacts: ['Ing. Uno', 'Ing. Dos', 'Ing. Tres'], phones: { 'Ing. Uno': '900 000 001', 'Ing. Dos': '900 000 002' } } } };
       save(); czRender();
     });
     fs.mkdirSync('test-results', { recursive: true });
@@ -39,7 +39,15 @@ const fs = require('node:fs');
     assert.equal(await page.locator('.inf-code .inf-text').first().innerText(), '');
     await page.locator('.inf-code .inf-text').first().fill('LX 11.22-3');
     await page.locator('#inf-unit').fill('SMIX-001');
-    await page.locator('#cz-contact').fill('Ing. Uno');
+    // Al elegir el contacto entra su celular; uno sin número no se queda con el de otro.
+    const contact = async name => { await page.locator('.inf-cover .cz-mini').selectOption(name); return [await page.locator('#cz-contact').inputValue(), await page.locator('#cz-phone').inputValue()]; };
+    assert.deepEqual(await page.locator('.inf-cover .cz-mini option').allInnerTexts(), ['Elegir contacto…', 'Ing. Uno · 900 000 001', 'Ing. Dos · 900 000 002', 'Ing. Tres']);
+    assert.deepEqual(await contact('Ing. Dos'), ['Ing. Dos', '900 000 002']);
+    assert.deepEqual(await contact('Ing. Tres'), ['Ing. Tres', '']);
+    assert.doesNotMatch(await page.evaluate(() => czSheets(czCurrent(), 'pdf')), /Celular/);
+    assert.deepEqual(await contact('Ing. Uno'), ['Ing. Uno', '900 000 001']);
+    assert.match(await page.evaluate(() => czSheets(czCurrent(), 'pdf')), /Atención[\s\S]*Ing\. Uno[\s\S]*Celular[\s\S]*900 000 001/);
+    await page.locator('.inf-cover').screenshot({ path: 'test-results/inf-portada.png' });
     assert.equal(await page.locator('.inf-unit').first().innerText(), 'SMIX-001');
 
     // Hallazgo: vacío no se imprime; se quita y se vuelve a agregar sin perder lo escrito.

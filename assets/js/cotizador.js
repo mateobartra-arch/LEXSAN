@@ -324,7 +324,7 @@ function czSheetStandard(t, mode, type) {
     <div class="sh-head2"><div class="sh-l">
       ${czKV("RUC", cb.ruc)}${czKV("ATENCION", cb.name)}
       ${czKV("CLIENTE", czContactField(t, mode))}
-      ${czKV("CELULAR", czField(mode, q.customer?.phone, "czSet('customer','phone',this.value)", { ph: "celular", size: 11 }))}
+      ${czKV("CELULAR", czPhoneField(t, mode))}
     </div><div class="sh-r"><div class="kv sh-numline"><span class="k">COTIZACION:</span><span class="v">${czNumberField(t, mode)}</span></div>${czSellerRows(t, mode)}</div></div>${cb.lists}
     <table class="sh-items"><thead><tr><th>CANT.</th><th>COD.</th><th>DESCRIPCION</th><th>P.UNIT.</th><th>IMPORTE</th>${editable ? '<th class="no-pdf sh-x"></th>' : ""}</tr></thead><tbody>${rows}${filler}</tbody></table>
     ${editable ? `<div class="no-pdf cz-under"><button class="button outline sm" onclick="czAddLine()">＋ Agregar fila</button><span>${hint}</span>${czLineOptions(t)}</div>${czHistoryBox(t)}` : ""}
@@ -361,15 +361,25 @@ function czContacts(t) {
   }
   return out;
 }
-function czContactField(t, mode) {
+/* Celulares de los contactos: vienen del perfil en el catálogo privado (`phones`, por nombre). */
+function czContactPhone(t, name) {
+  const phones = db.quoteLibrary?.profiles?.[t.clientId]?.phones || {}, k = czKey(name);
+  return String(Object.entries(phones).find(([n]) => czKey(n) === k)?.[1] || "");
+}
+const czPhoneField = (t, mode) => czField(mode, t.quote.customer?.phone, "czSet('customer','phone',this.value)", { ph: "celular", size: 11, id: "cz-phone" });
+function czContactField(t, mode, label = "▾") {
   const field = czField(mode, t.quote.customer?.contact, "czSet('customer','contact',this.value)", { ph: "Ing. Nombre", id: "cz-contact" });
   if (mode === "pdf") return field;
   const list = czContacts(t);
-  return field + (list.length > 1 ? `<select class="no-pdf cz-mini" title="Elegir contacto" onchange="czPickContact(this.value)"><option value="">▾</option>${list.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join("")}</select>` : "");
+  return field + (list.length > 1 ? `<select class="no-pdf cz-mini" title="Elegir contacto" onchange="czPickContact(this.value)"><option value="">${label}</option>${list.map(x => `<option value="${esc(x)}">${esc([x, czContactPhone(t, x)].filter(Boolean).join(" · "))}</option>`).join("")}</select>` : "");
 }
 function czPickContact(name) {
   const t = czCurrent(); if (!czEditable(t) || !name) return;
-  (t.quote.customer ||= {}).contact = name; save();
+  const customer = t.quote.customer ||= {}, known = Object.values(db.quoteLibrary?.profiles?.[t.clientId]?.phones || {}).map(String);
+  // Con el contacto entra su celular; si no se conoce, no queda el de otro contacto.
+  const phone = czContactPhone(t, name) || (known.includes(String(customer.phone || "")) ? "" : customer.phone || "");
+  customer.contact = name; customer.phone = phone; save();
+  const p = document.getElementById("cz-phone"); if (p) p.value = phone;
   const e = document.getElementById("cz-contact"); if (e) e.value = name;
   const pick = document.querySelector(".cz-mini"); if (pick) pick.value = "";
 }
@@ -503,8 +513,8 @@ function czSheetSupermix(t, mode) {
   return `<div class="sheet sheet-supermix">${czLetterhead(t, "pn")}
     <div class="sm-head"><div class="sh-l">
       ${czKV("RUC", `<span>${esc(c?.id || "")}</span>`)}${czKV("CLIENTE", `<span>${esc(c?.name || "")}</span>`)}
-      ${czKV("ATENCION", czField(mode, q.customer?.contact, "czSet('customer','contact',this.value)", { ph: "Ing. Nombre" }))}
-      ${czKV("CELULAR", czField(mode, q.customer?.phone, "czSet('customer','phone',this.value)", { ph: "celular", size: 11 }))}
+      ${czKV("ATENCION", czContactField(t, mode))}
+      ${czKV("CELULAR", czPhoneField(t, mode))}
     </div><div class="sh-r"><div class="kv sh-numline"><span class="k">COTIZACION:</span><span class="v">${czNumberField(t, mode)}</span></div>${czSellerRows(t, mode)}</div></div>
     <p class="sm-intro">Mediante la presente nos dirigimos a Uds. Con el fin de hacerles llegar nuestra cotización<br>Por: SERVICIO DE 01. ${czField(mode, t.equipment, "czTitle(this.value)", { cls: "ed-wide up", ph: "MANTENIMIENTO Y REPARACION DE RADIADOR DE H2O" })} COD: ${czField(mode, t.serial, "czSerial(this.value)", { cls: "up", ph: "SMIX-___", size: 10 })}</p>
     <table class="sm-cost"><thead><tr><th>ITEM</th><th>DESCRIPCION</th><th>UNIDAD</th><th>CANT</th><th>PRECIO UNITARIO (SOLES)</th><th>PRECIO TOTAL (SOLES)</th>${editable ? '<th class="no-pdf sh-x"></th>' : ""}</tr></thead>
