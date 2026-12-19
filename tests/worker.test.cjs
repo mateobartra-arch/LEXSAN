@@ -52,8 +52,12 @@ test("rechaza sesiones inválidas, vencidas o de otro proyecto", async () => {
   assert.equal((await pedir({ auth: "no-es-un-token" })).status, 401);
   assert.equal((await pedir({ auth: await token({ exp: 1 }) })).status, 401);
   assert.equal((await pedir({ auth: await token({ aud: "otro-proyecto" }) })).status, 401);
-  const alterado = (await token()).replace(/.$/, m => (m === "A" ? "B" : "A"));
-  assert.equal((await pedir({ auth: alterado })).status, 401);
+  // Se altera el primer carácter de la firma: en el último, parte de los bits son relleno y podría quedar igual.
+  const [cab, cuerpo, firma] = (await token()).split(".");
+  assert.equal((await pedir({ auth: [cab, cuerpo, (firma[0] === "A" ? "B" : "A") + firma.slice(1)].join(".") })).status, 401);
+  // Tampoco vale cambiar el usuario y conservar la firma.
+  const otro = (await token({ sub: "uid-2" })).split(".")[1];
+  assert.equal((await pedir({ auth: [cab, otro, firma].join(".") })).status, 401);
 });
 
 test("con sesión válida lee el comprobante y limpia la respuesta", async () => {
