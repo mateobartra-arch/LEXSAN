@@ -738,13 +738,17 @@ function czSetNumber(field) {
    sigue la serie como siempre; cualquier otro código se usa tal cual y no la mueve. */
 function czSetCode(field) {
   const t = czCurrent(); if (!czEditable(t)) return;
-  const q = t.quote, code = field.value.replace(/\s+/g, " ").trim().slice(0, 30), yy = iso().slice(2, 4);
+  const q = t.quote, yy = iso().slice(2, 4);
+  let code = field.value.replace(/\s+/g, " ").trim().slice(0, 30);
+  // «3023» o «N° 3023» se completa como 3023-26, para que Supermix y Raciemsa sigan la misma serie.
+  const plain = quoteSeriesNumber(code);
+  if (plain) code = plain.n + "-" + (plain.yy || (q.number && /-(\d{2})$/.exec(q.number)?.[1]) || yy);
   if (q.number) {
     if (code && code !== q.number) { event(t, "Código de cotización cambiado de " + q.number + " a " + code); q.number = code; }
   } else {
     delete q.manualNumber; delete q.nextNumber;
-    const plain = /^([1-9]\d{0,5})(?:-(\d{2}))?$/.exec(code), auto = quoteSeriesMinimum(t, false);
-    if (plain && (plain[2] || yy) === yy) { if (Number(plain[1]) !== auto) q.nextNumber = Number(plain[1]); }
+    const auto = quoteSeriesMinimum(t, false);
+    if (plain && (plain.yy || yy) === yy) { if (plain.n !== auto) q.nextNumber = plain.n; }
     else if (code) q.manualNumber = code;
   }
   const shown = q.number || czNextLabel(t), issuer = quoteIssuer(t).id;

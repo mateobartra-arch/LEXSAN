@@ -84,8 +84,15 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
  assert.equal(await page.locator(".cz-bar-title .cz-no").innerText(),"N.º SMX-014");
  assert.match(await download("cz-supermix-codigo.pdf"),/^COTIZACION NºSMX-014 /);
  assert.match(await page.evaluate(()=>czSheets(czCurrent(),"pdf")),/<b>SMX-014<\/b>/);
- assert.equal(await code("5002"),"5002");
+ assert.equal(await code("5002"),"5002-"+yy);
+ assert.equal(await code("N° 5002 - 20"+yy),"5002-"+yy);
  assert.equal(await code("5002-"+yy),"5002-"+yy);
+ // Supermix y Raciemsa comparten la serie: cada una sigue a la última de cualquiera de las dos.
+ assert.deepEqual(await page.evaluate(async()=>{
+   const before=db.tickets.length,last=db.quoteLibrary.issuers[1].lastNumber,out=[];
+   const add=async(type,n)=>{const t=czBlank(type);czUseClient(t,czSegmentClient(type));db.tickets.push(t);if(n)t.quote.number=n;else await ensureQuoteNumber(t);out.push(t.quote.number.split("-")[0]);};
+   await add("supermix","7023");for(const type of ["raciemsa","raciemsa","supermix","raciemsa"])await add(type);
+   db.tickets.splice(before);db.quoteLibrary.issuers[1].lastNumber=last;return out;}),["7023","7024","7025","7026","7027"]);
  // Páginas del PDF: con fotos no sale una página extra casi en blanco.
  const pages=file=>(require("node:fs").readFileSync("test-results/"+file,"latin1").match(/\/Type\s*\/Page\b/g)||[]).length;
  assert.equal(pages("cz-supermix.pdf"),2);
