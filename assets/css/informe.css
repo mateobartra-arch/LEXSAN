@@ -41,7 +41,8 @@
 .sheet .inf-kv > span { width: 110px; font-size: 14px; color: #5a6066; }
 .inf-kv > div { flex: 1; min-width: 0; font-size: 19px; line-height: 1.3; font-weight: 700; }
 .inf-kv .ed { max-width: 85%; }
-.sheet #inf-number { display: inline-block; width: 110px; }
+.sheet #inf-number { display: inline-block; width: 150px; text-align: left; }
+.sheet .inf-head .inf-no { display: inline-block; width: 100px; text-align: right; }
 .sheet .inf-kv .ed[size="10"] { display: inline-block; width: 130px; }
 .inf-kv select { box-sizing: border-box; max-width: 85%; margin-left: 0; }
 
@@ -71,8 +72,10 @@
 .inf-grid figure { margin: 0; width: 334px; }
 .inf-photo { position: relative; display: flex; align-items: center; justify-content: center; width: 334px; height: 232px; overflow: hidden; background: #edeff1; }
 .inf-photo img { display: block; max-width: 334px; max-height: 232px; }
-.inf-grid figcaption { height: 36px; margin-top: 6px; overflow: hidden; overflow-wrap: anywhere; font-size: 12px; line-height: 1.4; }
-.sheet .inf-caption { display: inline-block; box-sizing: border-box; width: 284px; height: 36px; min-height: 0; padding: 1px 4px; vertical-align: top; resize: none; line-height: 1.35; }
+.inf-grid figcaption { height: 49px; margin-top: 6px; overflow: hidden; overflow-wrap: anywhere; font-size: 12px; line-height: 1.35; }
+.sheet .inf-caption { display: inline-block; box-sizing: border-box; width: 284px; height: 49px; min-height: 0; padding: 1px 4px; vertical-align: top; resize: none; line-height: 1.35; }
+/* El aviso es solo de pantalla: la hoja sin foto no sale en el PDF. */
+.inf-grid .inf-hint { color: #80610f; font-style: italic; }
 .inf-empty span { text-align: center; }
 .inf-empty small { display: block; margin-top: 4px; font-size: 12px; font-weight: 400; color: #80610f; }
 .inf-drag .inf-empty { background: #ffe68a; outline: 3px solid #f4a300; }

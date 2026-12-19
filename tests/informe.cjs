@@ -71,6 +71,20 @@ const fs = require('node:fs');
     await page.getByLabel('Descripción de la foto 2', { exact: true }).fill('Prueba final');
     await page.getByRole('button', { name: 'Mover foto 2 antes' }).click();
     assert.equal(await page.getByLabel('Descripción de la foto 1', { exact: true }).inputValue(), 'Prueba final');
+    // Descripción de tres líneas: entra completa en el PDF y la hoja sigue midiendo A4.
+    const long = 'PRUEBA HIDROSTÁTICA DEL RADIADOR DE H2O DE 0 A 15 PSI DURANTE UNA HORA, SIN FUGAS EN PANAL NI EN TANQUE SUPERIOR O INFERIOR';
+    await page.getByLabel('Descripción de la foto 2', { exact: true }).fill(long.slice(0, 120));
+    assert.deepEqual(await height(), [1123]);
+    // El número se cambia desde el encabezado de cualquier hoja y llega a todas, al archivo y al PDF.
+    const numbers = () => page.locator('.inf-no').evaluateAll(a => a.map(e => e.value));
+    const first = (await numbers())[0];
+    await page.locator('.inf-report .inf-no').fill('INF-77/A');
+    assert.deepEqual(await numbers(), ['INF-77/A', 'INF-77/A', 'INF-77/A']);
+    assert.match(await page.locator('#cz-filename').inputValue(), /^INFORME TECNICO FINAL NºINF-77 A /);
+    const sheet = await page.evaluate(async () => { const h = document.createElement('div'); h.className = 'cz-export'; h.innerHTML = czSheets(czCurrent(), 'pdf'); document.body.append(h); await infLayout(h); const r = { heads: [...h.querySelectorAll('.inf-head p > b')].map(e => e.textContent), cover: h.querySelector('.inf-number').textContent, inputs: h.querySelectorAll('input, textarea, .inf-hint').length, clipped: [...h.querySelectorAll('figcaption, .inf-photos')].filter(e => e.scrollHeight > e.clientHeight + 1).length, caption: h.querySelectorAll('figcaption')[1].textContent }; h.remove(); return r; });
+    assert.deepEqual(sheet, { heads: ['Informe N.º INF-77/A', 'Informe N.º INF-77/A'], cover: 'N.º INF-77/A', inputs: 0, clipped: 0, caption: 'Fig. 2. ' + long.slice(0, 120).trim() });
+    await page.locator('.inf-photos .inf-no').fill(first);
+    assert.deepEqual(await numbers(), [first, first, first]);
     await page.screenshot({ path: 'test-results/inf-hoja.png', fullPage: true });
     assert.match(await download('inf-corto.pdf'), /^INFORME TECNICO FINAL Nº1000-\d\d Mantenimiento y reparación de radiador de H2O e intercooler SMIX-001 - CLIENTE PRUEBA SUPERMIX - Ing\. Uno\.pdf$/);
     assert.equal(pages('inf-corto.pdf'), 3);

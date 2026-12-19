@@ -21,6 +21,7 @@ Por pedido del usuario, el portal pasó a tener dos secciones: **Cotizaciones** 
 Quinta tarjeta de la pantalla de cotizaciones, solo para Supermix. Misma dinámica: se escribe sobre la hoja y se descarga el PDF. Portada, hoja desde Objetivo y hojas de fotos con seis espacios fijos; sin firmas. Es un ticket con `kind: "informe"` y los datos en `report`; no usa `quote.number`, así que no mueve la numeración de cotizaciones. El número del informe se propone y se puede cambiar (arranca en 1000, por confirmar con el taller).
 
 - `assets/js/informe.js` (plantillas en `infTemplates`, solo redacción técnica) y `assets/css/informe.css`. Prueba: `node tests/informe.cjs`.
+- El número del informe se cambia en la portada o en el encabezado de cualquier hoja (`infNumber`), y cada foto lleva una descripción opcional de hasta 120 caracteres (pedido del 19/12/2026).
 - El código de cada componente siempre se escribe a mano. La columna Hallazgo se agrega o se quita; lo vacío no sale en el PDF.
 - Las fotos usan el mismo guardado que el inventario (`inventoryPhotos`) y van en `report.figures`: `store.js` vacía todo campo llamado `photos`.
 
