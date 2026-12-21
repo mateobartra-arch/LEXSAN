@@ -160,3 +160,11 @@
   .seg-svc-co-head .button { margin-left: 0; width: 100%; }
 }
 @media (max-width: 760px) { .seg-switch { display: flex; max-width: 100%; overflow-x: auto; } .seg-switch button { flex: none; padding: 7px 10px; } }
+
+/* Taller (21/12/2026): vista de los técnicos, sin montos. */
+.seg-shop-item { grid-template-columns: 110px minmax(0, 1fr) auto; cursor: default; }
+.seg-shop-item:hover { border-color: #e2e8ee; }
+.seg-shop-item .seg-svc-date b { display: block; margin-top: 2px; font-size: 14px; color: #9a3c1b; }
+.seg-shop-work { display: block; margin-top: 2px; font-size: 15px; color: #17232f; }
+.seg-shop-notes { font-style: italic; }
+@media (max-width: 760px) { .seg-shop-item { grid-template-columns: minmax(0, 1fr) auto; } }

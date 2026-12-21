@@ -18,6 +18,7 @@ import {
   query,
   where,
   runTransaction,
+  setDoc,
   serverTimestamp,
   onSnapshot,
   deleteDoc,
@@ -175,6 +176,15 @@ export async function createFirebaseAdapter(config) {
         console.error(error);
         throw Error(error.code === "permission-denied" ? "Firebase no permitió guardar el registro." : "No se pudo guardar. Revisa la conexión e inténtalo de nuevo.");
       }
+    },
+    // Taller: copia sin montos de los servicios en taller. La escribe la oficina; los técnicos solo la leen.
+    watchWorkshop(receive, onError) {
+      return onSnapshot(collection(firestore, prefix + "/workshop"), snapshot => {
+        if (!snapshot.metadata.fromCache) receive(snapshot.docs.map(d => d.data()));
+      }, onError);
+    },
+    async saveWorkshop(item) {
+      await setDoc(doc(firestore, prefix + "/workshop/" + item.id), { ...item, updatedBy: auth.currentUser.uid, updatedAt: serverTimestamp() });
     },
     async login(email, password) {
       const { user: account } = await signInWithEmailAndPassword(auth, email, password);

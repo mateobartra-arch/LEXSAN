@@ -46,6 +46,8 @@ function segLoad() {
           if (seg.active && !seg.draft) seg.pick ? segPickList() : seg.focus ? segFocusRender() : segList();
         }, reject);
       });
+      // La copia del taller se mantiene desde la oficina (si las reglas aún no la permiten, solo queda en la consola).
+      seg.shopStop ||= LexStore.adapter.watchWorkshop(list => { seg.shop = new Map(list.map(d => [d.id, d])); seg.shopReady = true; segShopSync(); }, error => console.error(error));
     }
     segMerge();
   })().catch(error => { seg.loading = null; throw error; });
@@ -73,6 +75,7 @@ function segMerge() {
     const [keep] = [...sheets].sort((a, b) => b[1] - a[1])[0];
     list.forEach(x => { x.twice = true; x.skip = segGet(x, "CUENTA") !== keep; });
   }
+  if (typeof segShopSync === "function") segShopSync();
 }
 async function segStore(x) {
   if (LexStore.mode === "local") {
@@ -84,7 +87,7 @@ async function segStore(x) {
 
 /* ---------- Tabla ---------- */
 function segGo() {
-  if (seg.active && !seg.draft && !seg.pick && !seg.focus) return;
+  if (seg.active && !seg.draft && !seg.pick && !seg.focus && (invCanEdit() === !document.querySelector(".seg-shop"))) return;
   if (inv.busy || inv.photoBusy || seg.busy) return;
   if ((invDirty() || segDirty()) && !confirm("¿Salir de la ficha sin guardar los cambios?")) return;
   czLeave(); inv.draft = null; inv.active = false; seg.draft = null; seg.pick = null; seg.focus = null; seg.active = true; cz.view = "home"; cz.id = null; modal = null;
@@ -96,6 +99,7 @@ function segLeave() {
   seg.active = false; seg.draft = null; seg.pick = null; seg.focus = null; return true;
 }
 async function segRender() {
+  if (!invCanEdit()) return segShopRender();
   invNavigation();
   const page = document.getElementById("page");
   if (!seg.loading) page.innerHTML = '<section class="inv seg"><h1>Seguimiento</h1><p>Cargando registros…</p></section>';

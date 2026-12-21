@@ -14,7 +14,7 @@ function invNavigation() {
   // seguimiento.js se carga después de este archivo.
   const tracking = typeof seg !== "undefined" && seg.active, quotes = !inv.active && !tracking;
   const brand = document.querySelector(".cz-brand span");
-  if (brand) brand.innerHTML = `<b>LEXSAN</b> ${tracking ? "Seguimiento" : inv.active ? "Inventario" : "Cotizaciones"}`;
+  if (brand) brand.innerHTML = `<b>LEXSAN</b> ${tracking ? (invCanEdit() ? "Seguimiento" : "Taller") : inv.active ? "Inventario" : "Cotizaciones"}`;
   let nav = document.querySelector(".portal-nav");
   if (!nav) {
     nav = document.createElement("nav"); nav.className = "portal-nav"; nav.setAttribute("aria-label", "Secciones del portal");
@@ -24,7 +24,7 @@ function invNavigation() {
   const stockIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5ZM3 8v9l9 5 9-5V8M12 13v9M7.5 5.5l9 5"/></svg>';
   const trackIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 9.5h16M4 15h16M10 9.5V20"/></svg>';
   const userName = LexSession.user?.name || "LEXSAN", role = {gerencia:"Gerencia",administracion:"Administración",tecnico:"Técnico"}[LexSession.user?.role] || "";
-  nav.innerHTML = `<div class="portal-brand"><img src="${czIcon}" alt=""><div><strong>LEXSAN</strong><span>RADIADORES</span></div></div><div class="portal-nav-label">ESPACIO DE TRABAJO</div><div class="portal-nav-links"><button aria-label="Cotizaciones" ${quotes ? 'aria-current="page"' : ""} onclick="invGo(false)">${quoteIcon}<span>Cotizaciones</span></button>${invCanEdit() ? `<button aria-label="Seguimiento" ${tracking ? 'aria-current="page"' : ""} onclick="segGo()">${trackIcon}<span>Seguimiento</span></button>` : ""}<button aria-label="Inventario" ${inv.active ? 'aria-current="page"' : ""} onclick="invGo(true)">${stockIcon}<span>Inventario</span></button></div><div class="portal-account"><span class="portal-avatar" aria-hidden="true">${esc(userName.trim().slice(0,1).toUpperCase())}</span><div><b>${esc(userName)}</b><small>${LexStore.mode === "local" ? "Vista de prueba" : esc(role)}</small></div></div>`;
+  nav.innerHTML = `<div class="portal-brand"><img src="${czIcon}" alt=""><div><strong>LEXSAN</strong><span>RADIADORES</span></div></div><div class="portal-nav-label">ESPACIO DE TRABAJO</div><div class="portal-nav-links"><button aria-label="Cotizaciones" ${quotes ? 'aria-current="page"' : ""} onclick="invGo(false)">${quoteIcon}<span>Cotizaciones</span></button>${invCanEdit() ? `<button aria-label="Seguimiento" ${tracking ? 'aria-current="page"' : ""} onclick="segGo()">${trackIcon}<span>Seguimiento</span></button>` : LexSession.ready ? `<button aria-label="Taller" ${tracking ? 'aria-current="page"' : ""} onclick="segGo()">${trackIcon}<span>Taller</span></button>` : ""}<button aria-label="Inventario" ${inv.active ? 'aria-current="page"' : ""} onclick="invGo(true)">${stockIcon}<span>Inventario</span></button></div><div class="portal-account"><span class="portal-avatar" aria-hidden="true">${esc(userName.trim().slice(0,1).toUpperCase())}</span><div><b>${esc(userName)}</b><small>${LexStore.mode === "local" ? "Vista de prueba" : esc(role)}</small></div></div>`;
 }
 function invGo(active) {
   if (inv.busy || inv.photoBusy) return;

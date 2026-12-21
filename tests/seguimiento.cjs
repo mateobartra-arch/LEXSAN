@@ -189,6 +189,16 @@ const fs = require('node:fs');
     await page.screenshot({ path: 'test-results/seg-pendientes-movil.png', fullPage: true });
     await page.evaluate(() => { LexSession.user = { ...LexSession.user, role: 'tecnico' }; invNavigation(); });
     assert.equal(await page.locator('.portal-nav').getByRole('button', { name: 'Seguimiento' }).count(), 0);
+    // El técnico ve «Taller»: los equipos activos, sin montos ni datos de cobro.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.locator('.portal-nav').getByRole('button', { name: 'Taller', exact: true }).click(); await page.getByRole('heading', { name: 'Equipos en taller' }).waitFor();
+    // En taller quedan el registro nuevo y el que vino de la cotización (el primero ya se entregó).
+    await page.locator('.seg-shop-item').first().waitFor(); assert.equal(await page.locator('.seg-shop-item').count(), 2);
+    const shop = await page.locator('#seg-list').innerText();
+    assert.match(shop, /EMPRESA UNO SAC/); assert.match(shop, /Cot\. /); assert.doesNotMatch(shop, /S\/|1,770|P\.PAGO/);
+    await page.locator('#seg-shop-find').fill('zzz'); assert.equal(await page.locator('.seg-shop-item').count(), 0);
+    await page.locator('#seg-shop-find').fill('empresa uno'); assert.equal(await page.locator('.seg-shop-item').count(), 1);
+    await page.screenshot({ path: 'test-results/seg-taller.png' });
     assert.deepEqual(errors, []);
     console.log('PASS: seguimiento con 34 columnas, pestañas, búsqueda, ficha, pago, entrega y paso desde cotización.');
   } finally { await browser.close(); }
