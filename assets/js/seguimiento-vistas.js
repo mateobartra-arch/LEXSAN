@@ -11,6 +11,36 @@ const segName = x => segGet(x, "EMPRESA") || segWho(x);
 
 function segView(view) { seg.view = view; seg.tab = "all"; seg.limit = 100; segRender(); window.scrollTo(0, 0); }
 
+/* ---------- Servicios: lo primero que se ve ---------- */
+/* Pedido del 21/12/2026: el primer filtro es la empresa y luego si deben, ya pagaron o la cotización aún no se registró. */
+const segPays = { due: "Deben", paid: "Pagado", none: "No registrado", all: "Todos" };
+// Cotizaciones del portal que todavía no tienen su ficha en Seguimiento.
+const segUnregistered = () => (typeof db === "object" && db.tickets || []).filter(t => t.quote?.number && !t.report && !segMatch(t)).sort((a, b) => segQuoteDate(b).localeCompare(segQuoteDate(a)));
+function segSvcFilters() {
+  const names = new Set(seg.rows.filter(x => !x.skip).map(segName)); for (const t of segUnregistered()) if (czCompany(t)) names.add(czCompany(t).toUpperCase());
+  return `<div class="seg-svc-filters"><label class="seg-svc-co"><b>Empresa</b><span><input id="seg-co" list="seg-co-list" placeholder="Escribe la empresa… (también sirve placa, factura o cotización)" value="${esc(seg.co)}" oninput="seg.co=this.value;seg.limit=100;segList()" autocomplete="off"><button type="button" class="seg-co-x" id="seg-co-x" aria-label="Quitar empresa" onclick="seg.co='';document.getElementById('seg-co').value='';segList();document.getElementById('seg-co').focus()" ${seg.co ? "" : "hidden"}>×</button></span><datalist id="seg-co-list">${[...names].sort().map(n => `<option value="${esc(n)}"></option>`).join("")}</datalist></label>
+    <div class="seg-pays" role="group" aria-label="Estado de pago" id="seg-pays"></div></div>`;
+}
+function segSvcList(list) {
+  document.getElementById("seg-count").textContent = "Elige la empresa y mira qué deben, qué pagaron y qué falta registrar.";
+  const words = segFold(seg.co).split(/\s+/).filter(Boolean), hit = text => words.every(w => text.includes(w));
+  const rows = seg.rows.filter(x => !x.skip && hit(x.find + " " + segFold(segName(x))));
+  const quotes = segUnregistered().filter(t => hit(segFold([t.quote.number, czClientLabel(t), czPerson(t), t.equipment, t.serial].join(" "))));
+  const groups = { due: rows.filter(x => !x.r && segOwes(x)), paid: rows.filter(x => /^CANCELADO/.test(segGet(x, "ESTADO"))), none: quotes, all: rows };
+  const money = { due: groups.due.reduce((n, x) => n + segCounted(x), 0), paid: groups.paid.reduce((n, x) => n + segCounted(x), 0) };
+  document.getElementById("seg-co-x").hidden = !seg.co;
+  document.getElementById("seg-pays").innerHTML = Object.entries(segPays).map(([k, label]) => `<button class="seg-pay seg-pay-${k}" aria-pressed="${seg.pay === k}" onclick="seg.pay='${k}';seg.limit=100;segList()"><b>${label}</b><span>${boardCount(groups[k].length)} ${k === "none" ? (groups[k].length === 1 ? "cotización" : "cotizaciones") : groups[k].length === 1 ? "servicio" : "servicios"}</span>${money[k] ? `<em>${czMoney(money[k])}</em>` : ""}</button>`).join("");
+  const age = x => segAge(x) ?? -1, items = seg.pay === "due" ? [...groups.due].sort((a, b) => age(b) - age(a)) : groups[seg.pay], shown = items.slice(0, seg.limit);
+  // Si lo escrito es una sola empresa, se ofrece su ficha con el estado de cuenta.
+  const keys = new Set(rows.map(boardKey)), one = seg.co && keys.size === 1 ? rows[0] : null;
+  const head = one ? `<div class="seg-svc-co-head"><b>${esc(segName(one))}</b><span>${money.due ? "Debe " + czMoney(money.due) : "No debe nada"}</span><button class="button outline" onclick="segOpen('empresa',${esc(JSON.stringify(boardKey(one)))})">Ver empresa y estado de cuenta</button></div>` : "";
+  const state = x => segOwes(x) ? `<i class="seg-badge due">Debe · ${segDays(segAge(x))}</i>` : /^CANCELADO/.test(segGet(x, "ESTADO")) ? `<i class="seg-badge paid">Pagado${segGet(x, "FECHA PAGO") ? " " + esc(segShow(x, "FECHA PAGO")) : ""}</i>` : segGet(x, "ESTADO") ? `<i class="seg-badge">${esc(segGet(x, "ESTADO"))}</i>` : "";
+  const card = x => `<button class="seg-svc-item" onclick="segEdit('${esc(x.id)}')"><span class="seg-svc-date">${segGet(x, "FECHA EMISION") ? esc(segShow(x, "FECHA EMISION")) : "Sin fecha"}</span><span class="seg-svc-main"><b>${esc(segName(x))}</b><small>${esc([segGet(x, "DESCRIPCION"), segGet(x, "PLACA"), segInvoice(x) ? segGet(x, "N° FACTURA") : "", segGet(x, "PROFORMA / COTIZACION") && "Cot. " + segGet(x, "PROFORMA / COTIZACION")].filter(Boolean).join(" · ") || "Sin descripción")}</small></span>${state(x)}<span class="seg-svc-money">${segAmount(x) ? czMoney(segAmount(x)) : ""}</span></button>`;
+  const quote = t => { const total = calc(t), base = t.quote.presentation === "base"; return `<button class="seg-svc-item" onclick="segFromQuote(${t.id})"><span class="seg-svc-date">${segQuoteDate(t) ? czDate(segQuoteDate(t)) : "Sin fecha"}</span><span class="seg-svc-main"><b>${esc(czClientLabel(t).toUpperCase())}</b><small>${esc(["Cot. " + t.quote.number, t.equipment, t.serial].filter(Boolean).join(" · "))}</small></span><i class="seg-badge none">Registrar →</i><span class="seg-svc-money">${czMoney(base ? total.base : total.gross)}</span></button>`; };
+  const note = { due: "Primero lo más antiguo. Toca un servicio para abrir su ficha.", paid: "Lo ya cobrado, del más reciente al más antiguo.", none: "Cotizaciones del portal que aún no tienen ficha. Tócala cuando el cliente apruebe y sus datos pasan solos.", all: "Todos los servicios registrados." }[seg.pay];
+  list.innerHTML = `${head}<p class="seg-svc-note">${note}</p>${shown.length ? `<div class="seg-svcs">${shown.map(seg.pay === "none" ? quote : card).join("")}</div>` : `<p class="cz-empty">${seg.co ? "Nada aquí para «" + esc(seg.co) + "»." : "Nada aquí."}</p>`}${items.length > shown.length ? `<button class="button outline seg-more" onclick="seg.limit+=100;segList()">Ver más (${boardCount(items.length - shown.length)})</button>` : ""}`;
+}
+
 /* ---------- Pendientes ---------- */
 function segTodo(list, found) {
   document.getElementById("seg-count").textContent = "Lo que falta atender. Toca una tarjeta para ver su lista y un registro para abrir su ficha.";

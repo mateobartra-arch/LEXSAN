@@ -17,7 +17,7 @@ const segGroups = { supermix: ["Supermix", /SUPERMIX/], raciemsa: ["Raciemsa", /
 const segGroup = x => x.group ||= Object.keys(segGroups).find(k => segGroups[k][1].test(segGet(x, "CUENTA"))) || "empresa";
 const segMain = ["FECHA EMISION", "EMPRESA", "DESCRIPCION", "PLACA", "COD", "PROFORMA / COTIZACION", "N° FACTURA", "SUBTOTAL SIN IGV", "TOTAL", "ESTADO", "FECHA PAGO", "ESTADO EQUIPO", "FECHA ENTREGA"];
 const segMonths = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
-const seg = { active: false, tab: "all", group: "", account: "", period: "", from: "", to: "", search: "", view: "todo", focus: null, more: {}, sel: new Set(), coOpen: new Set(), brief: localStorage.getItem("lexsan_seguimiento_vista") === "principales", pick: null, limit: 100, history: null, edited: new Map(), revisions: new Map(), rows: [], draft: null, busy: false, stop: null, loading: null, error: "" };
+const seg = { active: false, tab: "all", group: "", account: "", period: "", from: "", to: "", search: "", view: "svc", co: "", pay: "due", focus: null, more: {}, sel: new Set(), coOpen: new Set(), brief: localStorage.getItem("lexsan_seguimiento_vista") === "principales", pick: null, limit: 100, history: null, edited: new Map(), revisions: new Map(), rows: [], draft: null, busy: false, stop: null, loading: null, error: "" };
 const segGet = (x, column) => x.v[segAt[column]] ?? "";
 const segLetters = (x, column) => String(segGet(x, column)).toUpperCase().replace(/[^A-Z]/g, "");
 const segOwes = x => /^(P\.? ?PAGO|PENDIENTE|VENCIDO)/.test(segGet(x, "ESTADO"));
@@ -108,14 +108,14 @@ async function segRender() {
   if (seg.focus) return segFocusRender();
   const years = [...new Set(seg.rows.map(x => segGet(x, "FECHA EMISION").slice(0, 4)))].filter(y => y >= "2019" && y <= iso().slice(0, 4)).sort().reverse();
   seg.periods = { "": "Todas", day: "Un día", range: "Rango de fechas", today: "Hoy", week: "Últimos 7 días", month: "Este mes", last: "Mes pasado", ...Object.fromEntries(years.map(y => ["y" + y, y])) };
-  const board = seg.view === "board", views = { todo: "Pendientes", list: "Registros", board: "Tablero" };
+  const board = seg.view === "board", views = { svc: "Servicios", todo: "Pendientes", list: "Registros", board: "Tablero" }, svc = seg.view === "svc";
   page.innerHTML = `<section class="inv seg seg-${seg.view} ${board ? "seg-glass" : ""}"><div class="inv-head"><div><h1>${board ? "Tablero" : "Seguimiento"}</h1><p id="seg-count"></p></div><div class="seg-headbuttons"><div class="seg-switch" role="group" aria-label="Vista">${Object.entries(views).map(([k, label]) => `<button aria-pressed="${seg.view === k}" onclick="segView('${k}')">${label}</button>`).join("")}</div>${seg.view === "list" ? '<button class="button outline" onclick="segExcel()">Descargar Excel</button>' : ""}<button class="button" onclick="segPick()">Registrar servicio</button></div></div>
-    <div class="seg-filters"><div class="seg-chips" id="seg-groups"></div>
+    ${svc ? segSvcFilters() : `<div class="seg-filters"><div class="seg-chips" id="seg-groups"></div>
       <div class="seg-row"><input id="seg-search" class="seg-find" aria-label="Buscar en seguimiento" placeholder="Buscar empresa, placa, factura, cotización o cualquier dato" value="${esc(seg.search)}" oninput="segFilter('search',this.value)">
       <select id="seg-account" aria-label="Hoja o empresa" onchange="segFilter('account',this.value)"></select>
       <button class="button outline" id="seg-clear" onclick="segClear()">Limpiar</button></div>
       <div class="seg-row"><b class="seg-label">Fecha</b><div class="seg-chips" id="seg-periods"></div><span id="seg-range"><label><span id="seg-from-label"></span><input type="date" id="seg-from" aria-label="Fecha inicial" value="${seg.from}" onchange="segFilter('from',this.value)"></label><label id="seg-to-box">Hasta <input type="date" id="seg-to" aria-label="Fecha final" value="${seg.to}" onchange="segFilter('to',this.value)"></label></span></div></div>
-    <div class="seg-view"><div class="cz-tabs" role="tablist" id="seg-tabs"></div><select aria-label="Columnas" onchange="segColumnsView(this.value)"><option value="">Todas las columnas</option><option value="principales" ${seg.brief ? "selected" : ""}>Solo principales</option></select></div><div id="seg-list"></div></section>`;
+    <div class="seg-view"><div class="cz-tabs" role="tablist" id="seg-tabs"></div><select aria-label="Columnas" onchange="segColumnsView(this.value)"><option value="">Todas las columnas</option><option value="principales" ${seg.brief ? "selected" : ""}>Solo principales</option></select></div>`}<div id="seg-list"></div></section>`;
   segList();
 }
 function segFilter(key, value) {
@@ -146,6 +146,7 @@ const segShow = (x, column) => {
 };
 function segList() {
   const list = document.getElementById("seg-list"); if (!list) return;
+  if (seg.view === "svc") return segSvcList(list);
   const words = segFold(seg.search).split(/\s+/).filter(Boolean), span = segSpan();
   const dated = seg.rows.filter(x => (!span || (segGet(x, "FECHA EMISION") >= span[0] && segGet(x, "FECHA EMISION") <= span[1] && segGet(x, "FECHA EMISION"))) && words.every(w => x.find.includes(w)));
   const inGroup = dated.filter(x => !seg.group || segGroup(x) === seg.group), found = inGroup.filter(x => !seg.account || segGet(x, "CUENTA") === seg.account);

@@ -24,7 +24,17 @@ const fs = require('node:fs');
     const cell = (r, name) => page.locator('.seg-table .seg-item').nth(r).locator('td').nth(C.indexOf(name)).innerText();
 
     // Al entrar se ven los pendientes. No cuentan los repetidos ni los antiguos por revisar.
-    await nav('Seguimiento'); await page.locator('.seg-todos').waitFor();
+    // Al entrar se ve Servicios: primero la empresa y luego Deben / Pagado / No registrado.
+    await nav('Seguimiento'); await page.locator('.seg-svc-filters').waitFor();
+    assert.match(await page.locator('.seg-pay[aria-pressed=true]').innerText(), /Deben[\s\S]*1 servicio[\s\S]*S\/ 590\.00/);
+    assert.equal(await page.locator('.seg-svc-item').count(), 1);
+    await page.locator('#seg-co').fill('empresa uno');
+    assert.match(await page.locator('.seg-svc-co-head').innerText(), /EMPRESA UNO SAC[\s\S]*Debe S\/ 590\.00/);
+    await page.locator('.seg-pay-paid').click(); assert.match(await page.locator('.seg-svc-note').innerText(), /cobrado/);
+    await page.locator('.seg-pay-none').click(); assert.match(await page.locator('.seg-pay-none').innerText(), /cotizaci/);
+    await page.screenshot({ path: 'test-results/seg-servicios.png', fullPage: true });
+    await page.locator('#seg-co-x').click(); await page.locator('.seg-pay-due').click();
+    await page.getByRole('button', { name: 'Pendientes', exact: true }).click(); await page.locator('.seg-todos').waitFor();
     assert.deepEqual(await page.locator('.seg-tile b').allInnerTexts(), ['1', '0', '0', '1']);
     // Al entrar se ve la primera tarjeta con pendientes; al pulsar otra, su lista la reemplaza.
     assert.match(await page.locator('.seg-todo-box h2').innerText(), /Equipos en taller/);
