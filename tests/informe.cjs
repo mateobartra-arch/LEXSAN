@@ -52,7 +52,8 @@ const fs = require('node:fs');
 
     // La descripción de cada servicio es la de la lista de la asesora, sin cambiarle nada (pedido del 21/12/2026).
     assert.deepEqual(await page.evaluate(() => { const r = czCurrent().report, x = LexQuoteTemplates.templates.find(x => x.id === 'lx-rad-ic-rep'); return [r.steps === x.body, r.notes === x.findings.join('\n')]; }), [true, true]);
-    assert.deepEqual(await page.evaluate(() => LexQuoteTemplates.templates.filter(x => !x.supermix).filter(x => { const y = infTemplates.find(y => 'lx-' + y.id === x.id); return !y || y.steps.join('\n') !== x.body || y.notes !== x.findings; }).map(x => x.id)), []);
+    assert.deepEqual(await page.evaluate(() => infTemplates.filter(y => { const x = LexQuoteTemplates.templates.find(x => x.id === 'lx-' + y.id); return !x || y.steps.join('\n') !== x.body || y.notes !== x.findings; }).map(y => y.id)), []);
+    assert.equal(await page.locator('#inf-template option').count(), 26);
 
     // Hallazgo: vacío no se imprime; se quita y se vuelve a agregar sin perder lo escrito.
     const printed = () => page.evaluate(() => czSheets(czCurrent(), 'pdf'));

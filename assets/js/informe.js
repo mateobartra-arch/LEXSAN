@@ -10,48 +10,7 @@ const infFirstNumber = 1000; // El último informe hecho fuera del portal fue el
 const infObjective = "Realizar las pruebas correspondientes y determinar la puesta en operación de los equipos de transferencia térmica.";
 const infCare = "Realizar Mtto cada 3000 hras. Limpieza química exterior.";
 const infCoolant = "Utilizar el refrigerante recomendable por el fabricante del motor.";
-/* Informes de Supermix hechos en Word (los envió Sandra el 07/12/2026; el de equipo completo es el 999-26).
-   Texto igual al original: no corregirlo ni resumirlo. Solo se quitan los números de figura y los códigos
-   de cada equipo, que cambian en cada informe. */
-const infWord = [
-  { id: "word-completo", label: "Equipo completo", title: "Mantenimiento de equipo completo", reference: "Radiador completo",
-    rows: [["Radiador", "0 a 15 PSI"], ["Intercooler", "0 a 25 PSI"], ["Enfriador de Aceite", "0 a 120 PSI"], ["Enfriador de Aceite de Diesel", ""]],
-    steps: ["Desmontaje de accesorios.", "Accesorios tapones bridas, para prueba.", "Primera Prueba hidrostática de 0 a 115 PSI.", "Prueba principal-Hidráulica de 0 a 120 PSI.", "Prueba Hidrostática del Radiador H2O de 0 a 15 PSI.", "Prueba Hidrostática del intercooler de 0 a 25 PSI.", "Prueba Hidrostática del enfriador de aceite de 0 a 120 psi.", "Incremento de H2O y temperatura 90 °C para observar fugas rajaduras.", "Limpieza química interior y exterior con desincrustantes biodegradables.", "Catalizador y abrillantador de protección de material blanco."],
-    notes: ["El radiador de H2O, no presenta fugas.", "El intercooler no presenta fugas.", "El enfriador de aceite 01, no presenta fugas.", "El enfriador de aceite 02, no presenta fugas.", "El enfriador de Diesel no presenta fugas.", "Aletas de transferencia térmica deformadas.", "Polución, grasa impregnada en Exterior e Interior de componente (radiador de h2o, intercooler, enfriador de aceite, enfriador de Diesel, concentrador de aire y estructuras.)", "Presencia de sedimentos, oxidación en exterior de equipos.", "Presencia de contaminación interna y externa de concentrador", "Presencia de residuos impregnados, arenados y pintura desgastada en base de concentrador.", "Presencia de polución, grasa, pintura desgatada en enfriador de aceite."],
-    recs: ["Realizar Mtto cada 3000 hras. Limpieza química exterior", "Realizar prueba hidrostática de 0 a 120 psi."],
-    conclusion: ["Radiador H2O, Intercooler, Enfriador de Aceite Nº01, Enfriador de Aceite Nº02, Enfriador de Diesel se determina realizar mantenimiento, sondeo. Pará intercambiadores."] },
-  { id: "word-fabricacion", label: "Fabricación de radiador de H2O", title: "Fabricación de radiador de H2O", reference: "Radiador de H2O",
-    rows: [["Radiador de H2O", "Inicial: 10 PSI\nFinal: 15 PSI"]],
-    steps: ["Prueba hidrostática del radiador de H2O 10 PSI, antes de instalar tanques y aleros.", "Limpieza química interior y exterior con desincrustantes biodegradables", "Catalizador y abrillantador de protección de material blanco.", "Aplicación de soldadura de Al. Radiador.", "Fabricación de tanque superior y inferior en material aluminio (espesor 3 mm) Norma UNE-442-2. Para Intercambiadores de calor según muestra y modelo.", "Instalación de tanques al panal nuevo, Radiador", "Prueba Hidrostática final a 15 PSI – Radiador"],
-    notes: ["El radiador de H2O,se cambió panal de núcleo bar plate cat,se fabrico tanques todo en Al."],
-    recs: ["Realizar Mtto cada 3000 hras. Limpieza química exterior", "Utilizar el refrigerante recomendable por el fabricante del motor", "Realizar prueba hidrostática de 0 a 15 psi."],
-    conclusion: ["El radiador de H2O, queda operativo."] },
-  { id: "word-radiador", label: "Reparación y mantenimiento de radiador", title: "Reparación y mantenimiento de radiador", reference: "Radiador de H2O",
-    rows: [["Radiador de H2O", "Inicial: 15 PSI\nFinal: 20 PSI"]],
-    steps: ["Prueba hidrostática del radiador de H2O a 15 PSI.", "Primera Prueba hidrostática, a 90 PSI", "Limpieza química interior y exterior con desincrustante biodegradables.", "Catalizador y abrillantador de protección de material blanco.", "Prueba hidrostática a 20 psi.", "Aplicación de Soldadura Sn."],
-    notes: ["El radiador de H2O no presenta fuga.", "El radiador se procede a reparar con Sold Sn.", "El radiador de H2O Cambio de Tanque . Material Al. Espesor(2mm)"],
-    recs: ["Realizar Mtto cada 3000 hras. Limpieza química exterior e interior.", "Realizar prueba hidrostática de 0 a 20 psi."],
-    conclusion: ["El radiador de H2O se procede a mtto – reparación correspondiente, Queda Operativo"] },
-  { id: "word-rad-int", label: "Radiador de H2O e intercooler", title: "Radiador de H2O - Intercooler", reference: "Radiador de H2O - Intercooler",
-    rows: [["Radiador de H2O", "20 PSI"], ["Intercooler", "25 PSI"]],
-    steps: ["Prueba hidrostática del radiador de H2O a 20 psi.", "Prueba hidrostática del intercooler a 25 psi.", "Limpieza química interior y exterior con desincrustantes biodegradables", "Catalizador y abrillantador de protección de material blanco.", "Aplicación de soldadura de Cu.", "Prueba hidrostática a 30psi"],
-    notes: ["El intercooler no presenta fuga", "El radiador de H2O presenta fugas en las esquinas del panal", "Polución, grasa impregnada en el panal", "Aletas de transferencia deformadas."],
-    recs: ["Realizar Mtto cada 3000 hras. Limpieza química exterior", "Realizar prueba hidrostática de 0 a 25 psi."],
-    conclusion: ["El radiador de H2O y intercooler se procede a reparar con los procedimientos mencionados."] },
-  { id: "word-intercooler", label: "Intercooler", title: "Reparación y mantenimiento de intercooler", reference: "Intercooler",
-    rows: [["Intercooler", "Inicial: 25 PSI\nFinal: 30 PSI"]],
-    steps: ["Prueba hidrostática del intercooler de 0 a 25 PSI.", "Limpieza química interior y exterior con desincrustantes biodegradables", "Catalizador y abrillantador de protección de material blanco.", "Prueba hidrostática a 30 PSI.", "Aplicación de soldadura de Al."],
-    notes: ["El intercooler presenta fugas a 10 PSI. Entre el panal y tanque superior e inferior (ambos extremos).", "Polución, grasa impregnada en el panal."],
-    recs: ["Realizar Mtto cada 3000 hras. Limpieza química exterior", "Realizar prueba hidrostática de 0 a 25 psi."],
-    conclusion: ["El intercooler - Queda Operativo."] },
-  { id: "word-enfriador", label: "Enfriador de aceite", title: "Limpieza y mantenimiento de enfriador de aceite", reference: "Enfriador de aceite",
-    rows: [["Enfriador de Aceite", "Inicial: 90 PSI\nFinal: 120 PSI"]],
-    steps: ["Accesorios tapones bridas, para prueba", "Primera Prueba hidrostática, a 90 PSI", "Incremento de H2O y temperatura 90 °C para observar fugas rajaduras,", "Prueba principal-Hidráulica a 120 PSI."],
-    notes: ["El Enfriador de Aceite no presenta fuga.", "Polución, grasa impregnada en Exterior e Interior de componente."],
-    recs: ["Realizar Mtto cada 3000 hras. Limpieza química exterior e interior.", "Realizar prueba hidrostática de 0 a 120 psi."],
-    conclusion: ["El enfriador de aceite, se procedio a realizar limpieza y mtto previa coordinación con el encargado de supermix s.a."] },
-];
-/* Servicios del informe: la redacción sale tal cual de la lista de la asesora (quote-templates.js),
+/* Servicios del informe: son los del archivo «SERVICIOS» del 18/12/2026, en su orden, con la redacción de quote-templates.js,
    la misma de las cotizaciones. Aquí solo se agrega lo propio del informe: componentes y presiones. */
 const infParts = {
   rad: ["Radiador de H2O", "Inicial: 10 PSI\nFinal: 15 PSI", "0 a 15 psi"],
@@ -68,11 +27,10 @@ const infParts = {
 };
 const infServices = {
   "rad-eval": ["rad"], "rad-mant": ["rad"], "rad-rep": ["rad"], "ic-mant": ["ic"], "ic-rep": ["ic"],
-  "rad-ic-mant": ["rad", "ic"], "rad-ic-rep": ["rad", "ic"], "rad-mant-ic-rep": ["rad", "ic"], "ic-mant-rad-rep": ["rad", "ic"], "rad-ic-rep-tanque": ["rad", "ic"],
-  "ic-desmontaje": ["ic"], descarte: ["rad", "ic"],
-  "colector-superior-solo": ["rad"], "colector-inferior-solo": ["rad"], "colector-inferior": ["rad", "ic"], "colector-superior": ["rad", "ic"], "colector-ambos": ["rad", "ic"],
-  "enfriador-mant": ["aceite"], "enfriador-rep": ["aceite"], "enfriador-ac": ["ac"], "enfriador-caja-mant": ["cajaMant"], "enfriador-caja": ["caja"], "enfriador-caja-cambios": ["cambios"],
-  condensador: ["condensador"], "panel-enfriador": ["panel"], "tanque-combustible": ["combustible"], "tanque-aire": ["aire"],
+  "rad-ic-mant": ["rad", "ic"], "rad-ic-rep": ["rad", "ic"], "rad-mant-ic-rep": ["rad", "ic"], "ic-mant-rad-rep": ["rad", "ic"],
+  "colector-superior-solo": ["rad"], "enfriador-mant": ["aceite"], "enfriador-ac": ["ac"], "enfriador-caja-mant": ["cajaMant"], "enfriador-caja": ["caja"], "enfriador-caja-cambios": ["cambios"],
+  condensador: ["condensador"], "panel-enfriador": ["panel"], "colector-superior": ["rad", "ic"], "colector-inferior": ["rad", "ic"],
+  "ic-desmontaje": ["ic"], descarte: ["rad", "ic"], "tanque-combustible": ["combustible"], "tanque-aire": ["aire"], "colector-inferior-solo": ["rad"], "colector-ambos": ["rad", "ic"],
 };
 // Radiador que no queda operativo: su estado y su conclusión son otros.
 const infNotOperative = {
@@ -83,15 +41,14 @@ const infLower = s => s[0].toLowerCase() + s.slice(1);
 function infFromList(id) {
   const x = LexQuoteTemplates.templates.find(x => x.id === "lx-" + id), parts = infServices[id].map(k => infParts[k]), other = infNotOperative[id];
   return {
-    id, label: x.label, title: (x.options?.[0] || x.title).toUpperCase(), reference: parts.map((p, i) => i ? infLower(p[0]) : p[0]).join(" e "),
+    id, label: x.label, title: (x.options?.[0] || x.title).replace(/^Cambio de colector (superior|inferior),/, "Cambio de colector,").toUpperCase(), reference: parts.map((p, i) => i ? infLower(p[0]) : p[0]).join(" e "),
     rows: parts.map(([name, test], i) => [name, test, other && !i ? other[0] : "Operativo"]),
     steps: x.body.split("\n"), notes: x.findings,
     recs: [infCare, ...(infServices[id].includes("rad") ? [infCoolant] : []), ...parts.filter(p => p[2]).map(p => `Realizar prueba hidrostática ${parts.length > 1 ? `del ${infLower(p[0])} ` : ""}de ${p[2]}.`)],
     conclusion: parts.map(([name], i) => other && !i ? other[1] : `El ${infLower(name)} queda OPERATIVO.`),
   };
 }
-const infListed = Object.keys(infServices).map(infFromList);
-const infTemplates = [...infWord, ...infListed];
+const infTemplates = Object.keys(infServices).map(infFromList);
 const infRow = (name = "", test = "", state = "") => ({ name, code: "", test, finding: "", state });
 
 /* ---------- Crear y copiar ---------- */
@@ -266,11 +223,10 @@ const infNumberField = (t, mode, id = "") => mode === "pdf" ? esc(t.report.numbe
   : `<input class="ed inf-no" ${id ? `id="${id}"` : ""} maxlength="20" aria-label="Número de informe" title="Número del informe: puedes cambiarlo" value="${esc(t.report.number)}" oninput="infNumber(this)">`;
 const infHead = (t, mode, unit = `<span class="inf-unit">${esc(t.serial)}</span>`) => `<header class="inf-head"><img src="${czIcon}" alt=""><div><b>LEXSAN RADIADORES</b><small>Especialistas en intercambio térmico</small></div><p><b>Informe N.º ${infNumberField(t, mode)}</b>${unit}<span class="inf-page"></span></p></header>`;
 const infFoot = `<footer class="inf-foot"><span>Calle Libertador San Martín Mz. 16 Lt. 01, Zona H,<br>Semirural Pachacútec, Cerro Colorado, Arequipa</span><span>administracion@lexsanradiadores.com.pe<br>979 616 007 · 972 760 765</span></footer>`;
-const infOptions = (label, list) => `<optgroup label="${label}">${list.map(x => `<option value="${x.id}">${esc(x.label)}</option>`).join("")}</optgroup>`;
 function infCover(t, mode) {
   const r = t.report, pdf = mode === "pdf";
   const row = (label, html, value) => pdf && !String(value || "").trim() ? "" : `<div class="inf-kv"><span>${label}</span><div>${html}</div></div>`;
-  const pick = pdf ? "" : `<div class="no-pdf cz-tplbar"><b>Servicio</b><select id="inf-template" aria-label="Plantilla de servicio" onchange="infUse(this.value)"><option value="">Elegir plantilla…</option>${infOptions("Informes de Supermix (Word)", infWord)}${infOptions("Lista de servicios", infListed)}</select><span>Llena el informe; luego cambia lo que haga falta.</span></div>`;
+  const pick = pdf ? "" : `<div class="no-pdf cz-tplbar"><b>Servicio</b><select id="inf-template" aria-label="Plantilla de servicio" onchange="infUse(this.value)"><option value="">Elegir plantilla…</option>${infTemplates.map(x => `<option value="${x.id}">${esc(x.label)}</option>`).join("")}</select><span>Llena el informe; luego cambia lo que haga falta.</span></div>`;
   return `<div class="sheet inf-sheet inf-cover"><svg class="inf-band" aria-hidden="true" width="74" height="1123" viewBox="0 0 74 1123"><path d="M0 0H74V690L0 584Z" fill="#1b1d1f"/><path d="M0 606L74 712V1123H0Z" fill="#ff4b05"/></svg>
     <div class="inf-brand"><img src="${czIcon}" alt="LEXSAN Radiadores"><b>LEXSAN<br>RADIADORES</b></div>
     <p class="inf-claim"><b>Especialistas en intercambio térmico</b>Industria minera, automotriz, siderúrgica y cementera.<br>Centrales térmicas e hidráulicas.</p>

@@ -24,7 +24,7 @@ Quinta tarjeta de la pantalla de cotizaciones, solo para Supermix. Misma dinámi
 - El número del informe se cambia en la portada o en el encabezado de cualquier hoja (`infNumber`), y cada foto lleva una descripción opcional de hasta 120 caracteres (pedido del 19/12/2026).
 - Contactos (19/12/2026): al elegir el contacto entra su celular (`czPickContact`), en el informe y en las cotizaciones. Nombres y celulares van solo en el catálogo privado, en el perfil del cliente: `contacts` (lista) y `phones` (nombre → celular).
 - El código de cada componente siempre se escribe a mano. La columna Hallazgo se agrega o se quita; lo vacío no sale en el PDF.
-- Servicios del informe (21/12/2026: «tienen que ser los mismos»): dos grupos. `infWord` copia a la letra los informes de Supermix en Word que envió Sandra (sin números de figura ni códigos) e `infListed` toma título, procedimiento y observaciones de la lista de servicios de `quote-templates.js`. No corregir, resumir ni reescribir esos textos.
+- Servicios del informe (21/12/2026: «tienen que ser los mismos», «este era»): solo los 25 del archivo «SERVICIOS» del 18/12/2026 (`infServices`, en su orden); título, procedimiento y observaciones salen de `quote-templates.js`. No resumir ni reescribir esos textos, ni agregar otros servicios.
 - Fotos (21/12/2026): cada una puede ser Normal, Ancha (dos espacios) o Grande (cuatro), completa o llenando el recuadro (`size`, `fill`), y llevar círculos rojos para señalar fallas (`marks`, fracciones del ancho y alto; la foto original no se modifica). `infPages` las reparte en hojas A4.
 - Las fotos usan el mismo guardado que el inventario (`inventoryPhotos`) y van en `report.figures`: `store.js` vacía todo campo llamado `photos`.
 
