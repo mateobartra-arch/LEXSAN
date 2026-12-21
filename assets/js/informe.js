@@ -2,49 +2,62 @@
    carátula, informe y fotos en espacios fijos. Se guarda como un registro de tipo «informe»
    con sus datos en `t.report`; no usa la numeración ni los precios de las cotizaciones.
    Las plantillas son solo redacción técnica: nunca clientes, códigos ni precios. */
-const infPhotosPerSheet = 6;
+const infPhotoRows = 3; // Cada hoja de fotos tiene tres filas de dos espacios.
+// Tamaño de la foto en espacios de la hoja: columnas y filas.
+const infSizes = { normal: ["Normal", 1, 1], ancha: ["Ancha", 2, 1], grande: ["Grande", 2, 2] };
+const infSizeOf = p => infSizes[p.size] ? p.size : "normal";
 const infFirstNumber = 1000; // El último informe hecho fuera del portal fue el 999-26.
 const infObjective = "Realizar las pruebas correspondientes y determinar la puesta en operación de los equipos de transferencia térmica.";
 const infClean = ["Limpieza química interior y exterior con desincrustantes biodegradables.", "Catalizador y abrillantador de protección de material blanco."];
 const infCare = "Realizar mantenimiento cada 3000 horas, con limpieza química exterior.";
 const infCoolant = "Utilizar el refrigerante recomendado por el fabricante del motor.";
-const infTemplates = [
-  { id: "radiador", label: "Radiador: mantenimiento y reparación", title: "Mantenimiento y reparación de radiador de H2O", reference: "Radiador de H2O",
-    rows: [["Radiador de H2O", "Inicial: 10 PSI\nFinal: 15 PSI"]],
-    steps: ["Prueba hidrostática inicial del radiador de H2O a 10 PSI.", infClean[0], "Sondeo de radiador.", infClean[1], "Aplicación de soldadura de aluminio.", "Prueba hidrostática final a 15 PSI."],
-    notes: ["Polución y grasa impregnada en el panal.", "Aletas de transferencia térmica deformadas.", "El radiador se reparó con soldadura de aluminio."],
-    recs: [infCare, infCoolant, "Realizar prueba hidrostática de 0 a 15 PSI."],
-    conclusion: ["El radiador de H2O queda OPERATIVO."] },
-  { id: "tanque", label: "Radiador: cambio de tanque", title: "Reparación de radiador de H2O con cambio de tanque superior", reference: "Radiador de H2O",
-    rows: [["Radiador de H2O", "Inicial: 10 PSI\nFinal: 15 PSI"]],
-    steps: ["Prueba hidrostática inicial del radiador de H2O a 10 PSI.", ...infClean, "Fabricación e instalación de tanque superior en aluminio de 2 mm.", "Aplicación de soldadura de aluminio.", "Prueba hidrostática final a 15 PSI."],
-    notes: ["Se cambió el tanque superior del radiador, en aluminio de 2 mm de espesor.", "Polución y grasa impregnada en el panal.", "Aletas de transferencia térmica deformadas."],
-    recs: [infCare, infCoolant, "Realizar prueba hidrostática de 0 a 15 PSI."],
-    conclusion: ["Se cambió 01 tanque superior en aluminio. El radiador de H2O queda OPERATIVO."] },
+/* Servicios del informe: la redacción sale tal cual de la lista de la asesora (quote-templates.js),
+   la misma de las cotizaciones. Aquí solo se agrega lo propio del informe: componentes y presiones. */
+const infParts = {
+  rad: ["Radiador de H2O", "Inicial: 10 PSI\nFinal: 15 PSI", "0 a 15 PSI"],
+  ic: ["Intercooler", "Final: 25 PSI", "0 a 25 PSI"],
+  aceite: ["Enfriador de aceite", "Inicial: 90 PSI\nFinal: 120 PSI", "0 a 120 PSI"],
+  ac: ["Enfriador de aceite A/C", "Final: 15 PSI", "0 a 15 PSI"],
+  caja: ["Enfriador de caja", "Final: 25 PSI", "0 a 25 PSI"],
+  cajaMant: ["Enfriador de caja", "Final: 120 PSI", "0 a 120 PSI"],
+  cambios: ["Enfriador de aceite de caja de cambios", "Final: 25 PSI", "0 a 25 PSI"],
+  condensador: ["Condensador de aire", "Final: 15 PSI", "0 a 15 PSI"],
+  panel: ["Panel enfriador", "Final: 15 PSI", "0 a 15 PSI"],
+  combustible: ["Tanque de combustible", "Inicial: 20 PSI\nFinal: 25 PSI", "0 a 25 PSI"],
+  aire: ["Tanque de aire", "Prueba de hermeticidad", ""],
+};
+const infServices = {
+  "rad-eval": ["rad"], "rad-mant": ["rad"], "rad-rep": ["rad"], "ic-mant": ["ic"], "ic-rep": ["ic"],
+  "rad-ic-mant": ["rad", "ic"], "rad-ic-rep": ["rad", "ic"], "rad-mant-ic-rep": ["rad", "ic"], "ic-mant-rad-rep": ["rad", "ic"], "rad-ic-rep-tanque": ["rad", "ic"],
+  "ic-desmontaje": ["ic"], descarte: ["rad", "ic"],
+  "colector-superior-solo": ["rad"], "colector-inferior-solo": ["rad"], "colector-inferior": ["rad", "ic"], "colector-superior": ["rad", "ic"], "colector-ambos": ["rad", "ic"],
+  "enfriador-mant": ["aceite"], "enfriador-rep": ["aceite"], "enfriador-ac": ["ac"], "enfriador-caja-mant": ["cajaMant"], "enfriador-caja": ["caja"], "enfriador-caja-cambios": ["cambios"],
+  condensador: ["condensador"], "panel-enfriador": ["panel"], "tanque-combustible": ["combustible"], "tanque-aire": ["aire"], supermix: ["rad"],
+};
+// Radiador que no queda operativo: su estado y su conclusión son otros.
+const infNotOperative = {
+  "rad-eval": ["", "Se recomienda el reemplazo por un radiador nuevo."],
+  descarte: ["Descartado", "El radiador de H2O queda DESCARTADO. Se recomienda cambiar por 1 nuevo."],
+};
+const infLower = s => s[0].toLowerCase() + s.slice(1);
+function infFromList(id) {
+  const x = LexQuoteTemplates.templates.find(x => x.id === "lx-" + id), parts = infServices[id].map(k => infParts[k]), other = infNotOperative[id];
+  return {
+    id, label: x.label, title: (x.options?.[0] || x.title).toUpperCase(), reference: parts.map((p, i) => i ? infLower(p[0]) : p[0]).join(" e "),
+    rows: parts.map(([name, test], i) => [name, test, other && !i ? other[0] : "Operativo"]),
+    steps: x.body.split("\n"), notes: x.findings,
+    recs: [infCare, ...(infServices[id].includes("rad") ? [infCoolant] : []), ...parts.filter(p => p[2]).map(p => `Realizar prueba hidrostática ${parts.length > 1 ? `del ${infLower(p[0])} ` : ""}de ${p[2]}.`)],
+    conclusion: parts.map(([name], i) => other && !i ? other[1] : `El ${infLower(name)} queda OPERATIVO.`),
+  };
+}
+// Trabajos que no están en la lista de la asesora.
+const infOther = [
   { id: "fabricacion", label: "Radiador: fabricación", title: "Fabricación de radiador de H2O", reference: "Radiador de H2O",
     rows: [["Radiador de H2O", "Inicial: 10 PSI\nFinal: 0 a 15 PSI"]],
     steps: ["Prueba hidrostática del radiador de H2O a 10 PSI, antes de instalar tanques y aleros.", ...infClean, "Aplicación de soldadura de aluminio.", "Fabricación de tanques superior e inferior en aluminio de 3 mm, según muestra y modelo.", "Instalación de tanques al panal nuevo.", "Prueba hidrostática final a 15 PSI."],
     notes: ["Se cambió el panal y se fabricaron los tanques, todo en aluminio."],
     recs: [infCare, infCoolant, "Realizar prueba hidrostática de 0 a 15 PSI."],
     conclusion: ["El radiador de H2O queda OPERATIVO."] },
-  { id: "intercooler", label: "Intercooler: mantenimiento y reparación", title: "Mantenimiento y reparación de intercooler", reference: "Intercooler",
-    rows: [["Intercooler", "Final: 25 PSI"]],
-    steps: ["Prueba hidrostática inicial del intercooler.", ...infClean, "Aplicación de soldadura de aluminio.", "Prueba hidrostática final a 25 PSI."],
-    notes: ["Polución y grasa impregnada en el panal.", "Aletas de transferencia térmica deformadas.", "El intercooler se reparó con soldadura de aluminio."],
-    recs: [infCare, "Realizar prueba hidrostática de 0 a 25 PSI."],
-    conclusion: ["El intercooler queda OPERATIVO."] },
-  { id: "rad-int", label: "Radiador e intercooler", title: "Mantenimiento y reparación de radiador de H2O e intercooler", reference: "Radiador de H2O e intercooler",
-    rows: [["Radiador de H2O", "Inicial: 10 PSI\nFinal: 15 PSI"], ["Intercooler", "Final: 25 PSI"]],
-    steps: ["Prueba hidrostática inicial del radiador de H2O a 10 PSI.", "Prueba hidrostática inicial del intercooler.", infClean[0], "Sondeo de radiador.", infClean[1], "Aplicación de soldadura de aluminio.", "Prueba hidrostática final del radiador a 15 PSI.", "Prueba hidrostática final del intercooler a 25 PSI.", "Montaje del radiador e intercooler."],
-    notes: ["El intercooler no presenta fugas.", "Polución y grasa impregnada en el panal de ambos equipos.", "Aletas de transferencia térmica deformadas."],
-    recs: [infCare, infCoolant, "Realizar prueba hidrostática del radiador de 0 a 15 PSI.", "Realizar prueba hidrostática del intercooler de 0 a 25 PSI."],
-    conclusion: ["El radiador de H2O queda OPERATIVO.", "El intercooler queda OPERATIVO."] },
-  { id: "enfriador", label: "Enfriador de aceite", title: "Mantenimiento de enfriador de aceite", reference: "Enfriador de aceite",
-    rows: [["Enfriador de aceite", "Inicial: 90 PSI\nFinal: 120 PSI"]],
-    steps: ["Instalación de tapones y bridas para la prueba.", "Primera prueba hidrostática a 90 PSI.", "Incremento de temperatura del agua a 90 °C para observar fugas y rajaduras.", ...infClean, "Prueba hidráulica principal a 120 PSI."],
-    notes: ["El enfriador de aceite no presenta fugas.", "Polución y grasa impregnada en el exterior e interior del componente."],
-    recs: ["Realizar mantenimiento cada 3000 horas, con limpieza química exterior e interior.", "Realizar prueba hidrostática de 0 a 120 PSI."],
-    conclusion: ["El enfriador de aceite queda OPERATIVO."] },
   { id: "completo", label: "Equipo completo", title: "Mantenimiento de equipo completo", reference: "Radiador completo",
     rows: [["Radiador de H2O", "0 a 15 PSI"], ["Intercooler", "0 a 25 PSI"], ["Enfriador de aceite", "0 a 120 PSI"]],
     steps: ["Desmontaje de accesorios.", "Instalación de tapones y bridas para la prueba.", "Prueba hidrostática del radiador de H2O de 0 a 15 PSI.", "Prueba hidrostática del intercooler de 0 a 25 PSI.", "Prueba hidrostática del enfriador de aceite de 0 a 120 PSI.", "Incremento de temperatura del agua a 90 °C para observar fugas y rajaduras.", ...infClean, "Armado general del equipo."],
@@ -52,6 +65,9 @@ const infTemplates = [
     recs: [infCare, infCoolant, "Realizar prueba hidrostática del radiador de 0 a 15 PSI.", "Realizar prueba hidrostática del intercooler de 0 a 25 PSI.", "Realizar prueba hidrostática del enfriador de aceite de 0 a 120 PSI."],
     conclusion: ["El radiador de H2O queda OPERATIVO.", "El intercooler queda OPERATIVO.", "El enfriador de aceite queda OPERATIVO."] },
 ];
+const infListed = Object.keys(infServices).filter(id => id !== "supermix").map(infFromList);
+const infExtra = [infFromList("supermix"), ...infOther];
+const infTemplates = [...infListed, ...infExtra];
 const infRow = (name = "", test = "", state = "") => ({ name, code: "", test, finding: "", state });
 
 /* ---------- Crear y copiar ---------- */
@@ -78,7 +94,7 @@ function infUse(id) {
   if (some && infWritten(t) !== r.auto && !confirm("¿Reemplazar lo escrito por la plantilla «" + x.label + "»?")) return czRender();
   const codes = new Map(r.rows.map(row => [row.name, row.code]));
   t.equipment = x.title; r.reference = x.reference;
-  r.rows = x.rows.map(([name, test]) => ({ ...infRow(name, test, "Operativo"), code: codes.get(name) || (r.rows.length === 1 && x.rows.length === 1 ? r.rows[0].code : "") }));
+  r.rows = x.rows.map(([name, test, state = "Operativo"]) => ({ ...infRow(name, test, state), code: codes.get(name) || (r.rows.length === 1 && x.rows.length === 1 ? r.rows[0].code : "") }));
   for (const key of ["steps", "notes", "recs", "conclusion"]) r[key] = x[key].join("\n");
   r.auto = infWritten(t);
   save(); czRender(); toast("Plantilla lista. Revisa las presiones y las observaciones.");
@@ -140,7 +156,51 @@ function infMovePhoto(i) {
   const t = czCurrent(), p = t?.report.figures; if (!czEditable(t) || !i) return;
   [p[i - 1], p[i]] = [p[i], p[i - 1]]; save(); czRender();
 }
-const infOpen = () => !!czCurrent()?.report && czEditable(czCurrent()) && !!document.querySelector(".inf-sheet");
+function infPhotoSet(i, key, value) { const t = czCurrent(); if (!czEditable(t)) return; t.report.figures[i][key] = value; save(); czRender(); }
+
+/* Señalar una falla: óvalos rojos sobre la foto, guardados como fracción de su ancho y alto.
+   La foto original no se toca, así que siempre se pueden quitar. */
+const infMarks = p => `<svg class="inf-marks" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${(p.marks || []).map(m => `<ellipse cx="${m.x * 100}%" cy="${m.y * 100}%" rx="${m.rx * 100}%" ry="${m.ry * 100}%" fill="none" stroke="#e3120b" stroke-width="3"/>`).join("")}</svg>`;
+async function infMark(i) {
+  const t = czCurrent(), p = t?.report.figures[i]; if (!czEditable(t) || !p || document.querySelector(".inf-marker")) return;
+  let url; try { url = await inv.urls.get(p.path); } catch { /* se avisa abajo */ }
+  if (!url) return czError("Espera a que cargue la foto.");
+  const box = document.createElement("div");
+  box.className = "inf-marker"; box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true"); box.setAttribute("aria-label", "Señalar en la foto " + (i + 1));
+  box.innerHTML = `<div class="inf-marker-bar"><span><b>Foto ${i + 1}.</b> Arrastra sobre la falla para encerrarla en un círculo. La × lo quita.</span><button class="button primary">Listo</button></div><div class="inf-marker-area"><div class="inf-marker-photo"><img src="${url}" alt="Foto ${i + 1}" draggable="false"><div class="inf-marker-layer"></div></div></div>`;
+  const photo = box.querySelector(".inf-marker-photo"), layer = box.querySelector(".inf-marker-layer"), marks = [...(p.marks || [])];
+  let from = null, draft = null;
+  const draw = () => {
+    layer.innerHTML = infMarks({ marks: draft ? [...marks, draft] : marks }) + marks.map((m, k) => `<button class="inf-unmark" data-k="${k}" style="left:${(m.x + m.rx * .71) * 100}%;top:${(m.y - m.ry * .71) * 100}%" title="Quitar círculo" aria-label="Quitar círculo ${k + 1}">×</button>`).join("");
+  };
+  const keep = () => { p.marks = marks.map(m => ({ ...m })); save(); };
+  const at = e => { const r = photo.getBoundingClientRect(), c = v => Math.min(1, Math.max(0, v)); return [c((e.clientX - r.left) / r.width), c((e.clientY - r.top) / r.height)]; };
+  const close = () => { document.removeEventListener("keydown", key); box.remove(); czRender(); };
+  const key = e => { if (e.key === "Escape") close(); };
+  photo.addEventListener("pointerdown", e => { if (e.button || e.target.closest("button")) return; e.preventDefault(); from = at(e); photo.setPointerCapture(e.pointerId); });
+  photo.addEventListener("pointermove", e => {
+    if (!from) return;
+    const [x, y] = at(e); draft = { x: (from[0] + x) / 2, y: (from[1] + y) / 2, rx: Math.abs(x - from[0]) / 2, ry: Math.abs(y - from[1]) / 2 }; draw();
+  });
+  photo.addEventListener("pointerup", () => {
+    if (!from) return; // Al soltar sobre una × no se redibuja: se perdería el clic.
+    // Un clic suelto no deja un círculo diminuto.
+    if (draft && draft.rx > .01 && draft.ry > .01) { marks.push(draft); keep(); }
+    from = draft = null; draw();
+  });
+  photo.addEventListener("pointercancel", () => { from = draft = null; draw(); });
+  layer.addEventListener("click", e => { const b = e.target.closest(".inf-unmark"); if (b) { marks.splice(Number(b.dataset.k), 1); keep(); draw(); } });
+  box.querySelector(".button").addEventListener("click", close);
+  document.addEventListener("keydown", key);
+  draw(); document.body.append(box); box.querySelector(".button").focus();
+}
+/* Acomoda la foto y sus círculos en el espacio: completa, o llenándolo (se recorta lo que sobra). */
+function infPlace(img) {
+  const box = img.parentElement, W = box.offsetWidth, H = box.offsetHeight, w = img.naturalWidth, h = img.naturalHeight; if (!W || !w) return;
+  const scale = Math[img.dataset.fill ? "max" : "min"](W / w, H / h), a = Math.round(w * scale), b = Math.round(h * scale);
+  for (const e of [img, box.querySelector(".inf-marks")]) if (e) Object.assign(e.style, { width: a + "px", height: b + "px", left: Math.round((W - a) / 2) + "px", top: Math.round((H - b) / 2) + "px" });
+}
+const infOpen = () => !document.querySelector(".inf-marker") && !!czCurrent()?.report && czEditable(czCurrent()) && !!document.querySelector(".inf-sheet");
 document.addEventListener("paste", e => {
   if (!infOpen()) return;
   // Excel y Word copian el texto también como imagen: dentro de un campo gana el texto.
@@ -163,7 +223,7 @@ async function infLoadPhotos(root, strict) {
     const path = img.dataset.infPhoto;
     try {
       if (!inv.urls.has(path)) inv.urls.set(path, invPhotoURL(path));
-      img.src = await inv.urls.get(path); await img.decode();
+      img.src = await inv.urls.get(path); await img.decode(); infPlace(img);
     } catch {
       if (!strict && !img.isConnected) return;
       inv.urls.delete(path); img.alt = "No se pudo cargar la foto";
@@ -182,10 +242,11 @@ const infNumberField = (t, mode, id = "") => mode === "pdf" ? esc(t.report.numbe
   : `<input class="ed inf-no" ${id ? `id="${id}"` : ""} maxlength="20" aria-label="Número de informe" title="Número del informe: puedes cambiarlo" value="${esc(t.report.number)}" oninput="infNumber(this)">`;
 const infHead = (t, mode, unit = `<span class="inf-unit">${esc(t.serial)}</span>`) => `<header class="inf-head"><img src="${czIcon}" alt=""><div><b>LEXSAN RADIADORES</b><small>Especialistas en intercambio térmico</small></div><p><b>Informe N.º ${infNumberField(t, mode)}</b>${unit}<span class="inf-page"></span></p></header>`;
 const infFoot = `<footer class="inf-foot"><span>Calle Libertador San Martín Mz. 16 Lt. 01, Zona H,<br>Semirural Pachacútec, Cerro Colorado, Arequipa</span><span>administracion@lexsanradiadores.com.pe<br>979 616 007 · 972 760 765</span></footer>`;
+const infOptions = (label, list) => `<optgroup label="${label}">${list.map(x => `<option value="${x.id}">${esc(x.label)}</option>`).join("")}</optgroup>`;
 function infCover(t, mode) {
   const r = t.report, pdf = mode === "pdf";
   const row = (label, html, value) => pdf && !String(value || "").trim() ? "" : `<div class="inf-kv"><span>${label}</span><div>${html}</div></div>`;
-  const pick = pdf ? "" : `<div class="no-pdf cz-tplbar"><b>Servicio</b><select id="inf-template" aria-label="Plantilla de servicio" onchange="infUse(this.value)"><option value="">Elegir plantilla…</option>${infTemplates.map(x => `<option value="${x.id}">${esc(x.label)}</option>`).join("")}</select><span>Llena el informe; luego cambia lo que haga falta.</span></div>`;
+  const pick = pdf ? "" : `<div class="no-pdf cz-tplbar"><b>Servicio</b><select id="inf-template" aria-label="Plantilla de servicio" onchange="infUse(this.value)"><option value="">Elegir plantilla…</option>${infOptions("Lista de servicios", infListed)}${infOptions("Otros trabajos", infExtra)}</select><span>Llena el informe; luego cambia lo que haga falta.</span></div>`;
   return `<div class="sheet inf-sheet inf-cover"><svg class="inf-band" aria-hidden="true" width="74" height="1123" viewBox="0 0 74 1123"><path d="M0 0H74V690L0 584Z" fill="#1b1d1f"/><path d="M0 606L74 712V1123H0Z" fill="#ff4b05"/></svg>
     <div class="inf-brand"><img src="${czIcon}" alt="LEXSAN Radiadores"><b>LEXSAN<br>RADIADORES</b></div>
     <p class="inf-claim"><b>Especialistas en intercambio térmico</b>Industria minera, automotriz, siderúrgica y cementera.<br>Centrales térmicas e hidráulicas.</p>
@@ -219,18 +280,32 @@ function infBody(t, mode) {
     + section("Conclusión", list("conclusion", false, "Conclusión"), "inf-end");
   return { count: n, html: `<div class="sheet inf-sheet inf-report">${mode === "pdf" ? infHead(t, mode) : infHead(t, mode, czField(mode, t.serial, "infUnit(this.value)", { id: "inf-unit", ph: "Unidad (opcional)", cls: "up", attrs: 'aria-label="Unidad"' }))}<div class="inf-body">${html}</div>${infFoot}</div>` };
 }
+/* Reparte las fotos en orden: cada una ocupa los espacios de su tamaño y ninguna se parte entre hojas. */
+function infPages(photos) {
+  const pages = [[]]; let row = 0, col = 0;
+  photos.forEach((p, i) => {
+    const [, cols, rows] = infSizes[infSizeOf(p)];
+    if (cols === 2 && col) { row++; col = 0; }
+    if (row + rows > infPhotoRows) { pages.push([]); row = col = 0; }
+    pages.at(-1).push(i);
+    if (cols === 2) row += rows; else if (col) { row++; col = 0; } else col = 1;
+  });
+  return { pages, free: (infPhotoRows - row) * 2 - col };
+}
 function infPhotoSheets(t, mode, number) {
-  const photos = t.report.figures, edit = mode !== "pdf";
-  // Al editar siempre queda un espacio libre; en el PDF solo salen las hojas con fotos.
-  const sheets = edit ? Math.floor(photos.length / infPhotosPerSheet) + 1 : Math.ceil(photos.length / infPhotosPerSheet);
+  const photos = t.report.figures, edit = mode !== "pdf", { pages, free } = infPages(photos);
+  const empty = i => `<figure class="no-pdf"><label class="inf-photo inf-empty"><input type="file" accept="image/*" multiple aria-label="Agregar foto ${i + 1}" onchange="infAddPhotos(this.files)"><span>＋ Agregar foto<small>Clic, Ctrl + V o arrastrar</small></span></label><figcaption class="inf-hint">Aquí se escribe la descripción de la foto.</figcaption></figure>`;
   const slot = i => {
-    const p = photos[i];
-    if (!p) return edit ? `<figure class="no-pdf"><label class="inf-photo inf-empty"><input type="file" accept="image/*" multiple aria-label="Agregar foto ${i + 1}" onchange="infAddPhotos(this.files)"><span>＋ Agregar foto<small>Clic, Ctrl + V o arrastrar</small></span></label><figcaption class="inf-hint">Aquí se escribe la descripción de la foto.</figcaption></figure>` : "";
-    const tools = edit ? `<span class="no-pdf inf-photo-tools">${i ? `<button class="cz-x" title="Mover antes" aria-label="Mover foto ${i + 1} antes" onclick="infMovePhoto(${i})">‹</button>` : ""}<button class="cz-x" title="Quitar foto" aria-label="Quitar foto ${i + 1}" onclick="infRemovePhoto(${i})">×</button></span>` : "";
+    const p = photos[i], size = infSizeOf(p);
+    const tools = edit ? `<span class="no-pdf inf-photo-tools">${i ? `<button class="cz-x" title="Mover antes" aria-label="Mover foto ${i + 1} antes" onclick="infMovePhoto(${i})">‹</button>` : ""}<button class="cz-x" title="Quitar foto" aria-label="Quitar foto ${i + 1}" onclick="infRemovePhoto(${i})">×</button></span>
+      <span class="no-pdf inf-photo-bar"><select aria-label="Tamaño de la foto ${i + 1}" title="Tamaño de la foto" onchange="infPhotoSet(${i},'size',this.value)">${Object.entries(infSizes).map(([k, [label]]) => `<option value="${k}" ${k === size ? "selected" : ""}>${label}</option>`).join("")}</select><button title="${p.fill ? "Mostrar la foto completa" : "Llenar el recuadro, sin bordes"}" aria-label="${p.fill ? "Mostrar completa" : "Llenar el recuadro con"} la foto ${i + 1}" onclick="infPhotoSet(${i},'fill',${!p.fill})">${p.fill ? "Completa" : "Llenar"}</button><button title="Encerrar una falla en un círculo rojo" aria-label="Señalar en la foto ${i + 1}" onclick="infMark(${i})"><i></i>Señalar</button></span>` : "";
     const caption = edit ? `<textarea class="ed inf-caption" rows="3" maxlength="120" aria-label="Descripción de la foto ${i + 1}" placeholder="Escribe una pequeña descripción (opcional)" oninput="infCaption(${i},this.value)">${esc(p.caption)}</textarea>` : esc(p.caption);
-    return `<figure><div class="inf-photo"><img data-inf-photo="${esc(p.path)}" alt="Foto ${i + 1}">${tools}</div><figcaption><b>Fig. ${i + 1}.</b> ${caption}</figcaption></figure>`;
+    return `<figure class="inf-${size}"><div class="inf-photo"><img data-inf-photo="${esc(p.path)}" ${p.fill ? 'data-fill="1"' : ""} alt="Foto ${i + 1}">${p.marks?.length ? infMarks(p) : ""}${tools}</div><figcaption><b>Fig. ${i + 1}.</b> ${caption}</figcaption></figure>`;
   };
-  return Array.from({ length: sheets }, (_, s) => `<div class="sheet inf-sheet inf-photos">${infHead(t, mode)}<h2><i>${number}.</i> Registro fotográfico</h2><div class="inf-grid">${Array.from({ length: infPhotosPerSheet }, (_, k) => slot(s * infPhotosPerSheet + k)).join("")}</div>${infFoot}</div>`).join("");
+  // Al editar siempre queda un espacio libre; en el PDF solo salen las hojas con fotos.
+  const sheets = pages.map(list => list.map(slot).join("")), blanks = (from, n) => Array.from({ length: n }, (_, k) => empty(from + k)).join("");
+  if (edit) { if (free) sheets[sheets.length - 1] += blanks(photos.length, free); else sheets.push(blanks(photos.length, infPhotoRows * 2)); }
+  return sheets.filter(Boolean).map(html => `<div class="sheet inf-sheet inf-photos">${infHead(t, mode)}<h2><i>${number}.</i> Registro fotográfico</h2><div class="inf-grid">${html}</div>${infFoot}</div>`).join("");
 }
 function infSheets(t, mode) {
   const body = infBody(t, mode);

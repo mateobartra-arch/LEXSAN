@@ -18,12 +18,14 @@ Por pedido del usuario, el portal pasó a tener dos secciones: **Cotizaciones** 
 
 ### Informe técnico final de Supermix (07/12/2026)
 
-Quinta tarjeta de la pantalla de cotizaciones, solo para Supermix. Misma dinámica: se escribe sobre la hoja y se descarga el PDF. Portada, hoja desde Objetivo y hojas de fotos con seis espacios fijos; sin firmas. Es un ticket con `kind: "informe"` y los datos en `report`; no usa `quote.number`, así que no mueve la numeración de cotizaciones. El número del informe se propone y se puede cambiar (arranca en 1000, por confirmar con el taller).
+Quinta tarjeta de la pantalla de cotizaciones, solo para Supermix. Misma dinámica: se escribe sobre la hoja y se descarga el PDF. Portada, hoja desde Objetivo y hojas de fotos con seis espacios; sin firmas. Es un ticket con `kind: "informe"` y los datos en `report`; no usa `quote.number`, así que no mueve la numeración de cotizaciones. El número del informe se propone y se puede cambiar (arranca en 1000, por confirmar con el taller).
 
 - `assets/js/informe.js` (plantillas en `infTemplates`, solo redacción técnica) y `assets/css/informe.css`. Prueba: `node tests/informe.cjs`.
 - El número del informe se cambia en la portada o en el encabezado de cualquier hoja (`infNumber`), y cada foto lleva una descripción opcional de hasta 120 caracteres (pedido del 19/12/2026).
 - Contactos (19/12/2026): al elegir el contacto entra su celular (`czPickContact`), en el informe y en las cotizaciones. Nombres y celulares van solo en el catálogo privado, en el perfil del cliente: `contacts` (lista) y `phones` (nombre → celular).
 - El código de cada componente siempre se escribe a mano. La columna Hallazgo se agrega o se quita; lo vacío no sale en el PDF.
+- Servicios del informe (pedido de Sandra, 21/12/2026: «están alterados»): título, procedimiento y observaciones salen tal cual de `quote-templates.js` (`infFromList`); en `informe.js` solo van componentes, presiones, recomendaciones y conclusión. No reescribir la redacción de su lista.
+- Fotos (21/12/2026): cada una puede ser Normal, Ancha (dos espacios) o Grande (cuatro), completa o llenando el recuadro (`size`, `fill`), y llevar círculos rojos para señalar fallas (`marks`, fracciones del ancho y alto; la foto original no se modifica). `infPages` las reparte en hojas A4.
 - Las fotos usan el mismo guardado que el inventario (`inventoryPhotos`) y van en `report.figures`: `store.js` vacía todo campo llamado `photos`.
 
 ### Seguimiento de servicios (07/12/2026)

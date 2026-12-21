@@ -1,7 +1,7 @@
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-// Informe técnico final de Supermix: plantillas, edición, hallazgo opcional, fotos fijas, copia y PDF. Datos ficticios.
+// Informe técnico final de Supermix: plantillas, edición, hallazgo opcional, tamaño y señalado de fotos, copia y PDF. Datos ficticios.
 (async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {
@@ -34,7 +34,7 @@ const fs = require('node:fs');
 
     // Plantilla: llena el contenido, no el código.
     await card.click();
-    await page.locator('#inf-template').selectOption('rad-int');
+    await page.locator('#inf-template').selectOption('rad-ic-rep');
     assert.equal(await page.locator('.inf-table tbody tr').count(), 2);
     assert.equal(await page.locator('.inf-code .inf-text').first().innerText(), '');
     await page.locator('.inf-code .inf-text').first().fill('LX 11.22-3');
@@ -50,6 +50,10 @@ const fs = require('node:fs');
     await page.locator('.inf-cover').screenshot({ path: 'test-results/inf-portada.png' });
     assert.equal(await page.locator('.inf-unit').first().innerText(), 'SMIX-001');
 
+    // La descripción de cada servicio es la de la lista de la asesora, sin cambiarle nada (pedido del 21/12/2026).
+    assert.deepEqual(await page.evaluate(() => { const r = czCurrent().report, x = LexQuoteTemplates.templates.find(x => x.id === 'lx-rad-ic-rep'); return [r.steps === x.body, r.notes === x.findings.join('\n')]; }), [true, true]);
+    assert.deepEqual(await page.evaluate(() => LexQuoteTemplates.templates.filter(x => { const y = infTemplates.find(y => 'lx-' + y.id === x.id); return !y || y.steps.join('\n') !== x.body || y.notes !== x.findings; }).map(x => x.id)), []);
+
     // Hallazgo: vacío no se imprime; se quita y se vuelve a agregar sin perder lo escrito.
     const printed = () => page.evaluate(() => czSheets(czCurrent(), 'pdf'));
     assert.doesNotMatch(await printed(), /Hallazgo/);
@@ -63,7 +67,7 @@ const fs = require('node:fs');
 
     // Cambiar de plantilla con algo escrito a mano pide confirmación.
     page.once('dialog', d => d.dismiss());
-    await page.locator('#inf-template').selectOption('enfriador');
+    await page.locator('#inf-template').selectOption('enfriador-mant');
     assert.equal(await page.locator('.inf-table tbody tr').count(), 2);
 
     // Fotos de cualquier forma: todos los espacios miden igual y la hoja no cambia.
@@ -94,8 +98,41 @@ const fs = require('node:fs');
     await page.locator('.inf-photos .inf-no').fill(first);
     assert.deepEqual(await numbers(), [first, first, first]);
     await page.screenshot({ path: 'test-results/inf-hoja.png', fullPage: true });
-    assert.match(await download('inf-corto.pdf'), /^INFORME TECNICO FINAL Nº1000-\d\d Mantenimiento y reparación de radiador de H2O e intercooler SMIX-001 - CLIENTE PRUEBA SUPERMIX - Ing\. Uno\.pdf$/);
+    assert.match(await download('inf-corto.pdf'), /^INFORME TECNICO FINAL Nº1000-\d\d EVALUACIÓN, MANTENIMIENTO Y REPARACIÓN DE RADIADOR DE H2O E INTERCOOLER SMIX-001 - CLIENTE PRUEBA SUPERMIX - Ing\. Uno\.pdf$/);
     assert.equal(pages('inf-corto.pdf'), 3);
+
+    // Tamaño de la foto: ancha ocupa dos espacios y grande cuatro; la hoja sigue midiendo A4 y la foto no se deforma.
+    const ready = () => page.waitForFunction(() => [...document.querySelectorAll('.inf-photo img')].every(i => i.style.width));
+    const frame = n => page.evaluate(n => { const e = document.querySelectorAll('.inf-photo img')[n - 1], b = e.parentElement; return [b.offsetWidth, b.offsetHeight, e.offsetWidth, e.offsetHeight, Math.abs(e.offsetWidth / e.offsetHeight - e.naturalWidth / e.naturalHeight) < .05]; }, n);
+    await page.getByLabel('Tamaño de la foto 2', { exact: true }).selectOption('ancha'); await ready();
+    assert.deepEqual((await frame(2)).slice(0, 2), [682, 232]);
+    await page.getByLabel('Tamaño de la foto 2', { exact: true }).selectOption('grande'); await ready();
+    assert.deepEqual(await frame(2), [682, 527, 682, 213, true]);
+    await page.getByRole('button', { name: 'Llenar el recuadro con la foto 2' }).click(); await ready();
+    assert.deepEqual(await frame(2), [682, 527, 1684, 527, true]);
+    await page.getByRole('button', { name: 'Mostrar completa la foto 2' }).click(); await ready();
+    // Foto 1 y la grande llenan la hoja; la tercera pasa a otra.
+    assert.deepEqual(await height(), [1123, 1123]);
+    assert.deepEqual(await page.evaluate(() => { const f = s => s ? { size: s } : {}; return [[], [f(), f('grande'), f()], [f('grande'), f('grande')], [f(), f(), f(), f(), f(), f()], [f('raro')]].map(a => { const { pages, free } = infPages(a); return [pages.map(p => p.length), free]; }); }), [[[0], 6], [[2, 1], 5], [[1, 1], 2], [[6], 0], [[1], 5]]);
+    // Señalar: se dibuja un óvalo, se quita con la × y sale en el PDF en el mismo lugar de la foto.
+    await page.getByRole('button', { name: 'Señalar en la foto 2' }).click();
+    const area = await page.locator('.inf-marker-photo').boundingBox();
+    const oval = async (x, y, x2, y2) => { await page.mouse.move(area.x + area.width * x, area.y + area.height * y); await page.mouse.down(); await page.mouse.move(area.x + area.width * x2, area.y + area.height * y2, { steps: 4 }); await page.mouse.up(); };
+    await oval(.1, .2, .3, .6); await oval(.5, .3, .9, .8); await page.mouse.click(area.x + 5, area.y + 5);
+    assert.equal(await page.locator('.inf-marker ellipse').count(), 2);
+    await page.screenshot({ path: 'test-results/inf-senalar.png' });
+    await page.getByRole('button', { name: 'Quitar círculo 1' }).click();
+    await page.getByRole('button', { name: 'Listo' }).click(); await ready();
+    const marks = await page.evaluate(() => czCurrent().report.figures[1].marks);
+    assert.equal(marks.length, 1);
+    for (const [k, v] of Object.entries({ x: .7, y: .55, rx: .2, ry: .25 })) assert.ok(Math.abs(marks[0][k] - v) < .02, k + ' ' + marks[0][k]);
+    assert.equal(await page.locator('.inf-photos ellipse').count(), 1);
+    assert.ok(await page.evaluate(() => { const s = document.querySelector('.inf-photos .inf-marks'), i = s.parentElement.querySelector('img'); return s.style.cssText === i.style.cssText; }), 'los círculos calzan con la foto');
+    await page.screenshot({ path: 'test-results/inf-tamanos.png', fullPage: true });
+    await download('inf-tamanos.pdf');
+    assert.equal(pages('inf-tamanos.pdf'), 4);
+    await page.getByLabel('Tamaño de la foto 2', { exact: true }).selectOption('normal'); await ready();
+    assert.deepEqual(await height(), [1123]);
 
     // La unidad ya no va en la portada.
     assert.doesNotMatch(await page.locator('.inf-cover').innerText(), /Unidad|SMIX-001/);
@@ -153,6 +190,6 @@ const fs = require('node:fs');
     await page.getByRole('button', { name: 'Eliminar' }).click();
     await page.waitForFunction(() => !db.tickets.some(t => t.report));
     assert.deepEqual(errors, []);
-    console.log('PASS: informe Supermix con plantillas, hallazgo opcional, fotos fijas, varias hojas, copia y PDF.');
+    console.log('PASS: informe Supermix con plantillas, hallazgo opcional, fotos con tamaño y círculos, varias hojas, copia y PDF.');
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });
