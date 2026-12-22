@@ -26,6 +26,7 @@ Quinta tarjeta de la pantalla de cotizaciones, solo para Supermix. Misma dinámi
 - El código de cada componente siempre se escribe a mano. La columna Hallazgo se agrega o se quita; lo vacío no sale en el PDF.
 - Servicios del informe (21/12/2026: «tienen que ser los mismos», «este era»): solo los 25 del archivo «SERVICIOS» del 18/12/2026 (`infServices`, en su orden); título, procedimiento y observaciones salen de `quote-templates.js`. No resumir ni reescribir esos textos, ni agregar otros servicios.
 - Fotos (21/12/2026): cada una puede ser Normal, Ancha (dos espacios) o Grande (cuatro), completa o llenando el recuadro (`size`, `fill`), y llevar círculos rojos para señalar fallas (`marks`, fracciones del ancho y alto; la foto original no se modifica). `infPages` las reparte en hojas A4.
+- Fotos (22/12/2026): ya puesta, la foto se estira desde su esquina (`w`, `h` en px de la hoja; gana sobre `size`) y se recorta (`crop`, fracciones de la foto original). Se señala con círculo, rectángulo, flecha o línea (`marks[].type`; sin `type` es círculo). La misma foto pide confirmación antes de repetirse, y arrastrar una foto dentro de la hoja no la agrega de nuevo.
 - Las fotos usan el mismo guardado que el inventario (`inventoryPhotos`) y van en `report.figures`: `store.js` vacía todo campo llamado `photos`.
 
 ### Seguimiento de servicios (07/12/2026)
