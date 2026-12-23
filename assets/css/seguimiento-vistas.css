@@ -78,6 +78,32 @@
 .sheet.seg-sheet .num { text-align: right; white-space: nowrap; }
 .sheet.seg-sheet tfoot td { border-top: 2px solid #1b1d1f; border-bottom: 0; font-size: 13px; font-weight: 800; }
 .seg-sheet-note { margin-top: 18px; font-size: 12.5px; color: #37495a; }
+/* Estado de cuenta: barra en la ficha de la empresa y hoja para el cliente. */
+.seg-statement { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; margin: 18px 0 6px; padding: 14px 16px; border: 1px solid #d6dbe0; border-radius: 12px; background: #fff; }
+.seg-statement > div:first-child { flex: 1 1 260px; }
+.seg-statement > div:first-child b { display: block; font-size: 15px; }
+.seg-statement small { color: #5a6066; }
+.seg-statement label { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #37495a; }
+.seg-statement-btns { display: flex; gap: 8px; }
+.sheet.seg-sheet.seg-shot { min-height: 0; padding-bottom: 36px; }
+.seg-sheet-sum { display: flex; gap: 12px; margin: 0 0 16px; }
+.seg-sheet-sum > div { flex: 1; padding: 10px 14px; border-radius: 8px; }
+.seg-sheet-sum .due { background: #fdecea; }
+.seg-sheet-sum .paid { background: #e8f5e9; }
+.sheet .seg-sheet-sum span, .sheet .seg-sheet-sum small { display: block; font-size: 12px; color: #37495a; }
+.sheet .seg-sheet-sum b { display: block; font-size: 20px; }
+.sheet .seg-sheet-sum .due b { color: #c62828; }
+.sheet .seg-sheet-sum .paid b { color: #2e7d32; }
+.sheet.seg-sheet td.desc { min-width: 200px; }
+.sheet .seg-st { display: inline-block; padding: 2px 7px; border-radius: 10px; font-size: 10.5px; font-weight: 700; white-space: nowrap; }
+.sheet .seg-st.due { background: #fdecea; color: #c62828; }
+.sheet .seg-st.paid { background: #e8f5e9; color: #2e7d32; }
+.seg-sheet-pay { margin-top: 18px; padding: 12px 14px; border: 1px solid #c9ced2; border-radius: 8px; font-size: 12.5px; }
+.sheet .seg-sheet-pay > b { display: block; margin-bottom: 4px; font-size: 13px; }
+.sheet .seg-sheet-pay p { margin: 6px 0 0; }
+.sheet .seg-sheet-pay span { display: block; color: #5a6066; }
+.sheet .seg-sheet-pay i { display: block; font-style: normal; }
+@media (max-width: 760px) { .seg-statement-btns { width: 100%; } .seg-statement-btns .button { flex: 1; } }
 
 @media (max-width: 1000px) { .seg-todos { grid-template-columns: 1fr; } .seg-tiles { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 760px) {

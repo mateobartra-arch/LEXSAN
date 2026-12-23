@@ -33,3 +33,8 @@ export async function exportSheets(sheets, filename, options = {}) {
   if (options.blob) return pdf.output("blob");
   pdf.save(filename);
 }
+/* Una hoja como imagen PNG, del alto de su contenido (estado de cuenta para enviar por WhatsApp). */
+export async function exportImage(sheet) {
+  const canvas = await html2canvas(sheet, { scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false });
+  return new Promise((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(Error("No se pudo crear la imagen.")), "image/png"));
+}

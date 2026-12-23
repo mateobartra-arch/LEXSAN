@@ -2,56 +2,58 @@
    carátula, informe y fotos en espacios fijos. Se guarda como un registro de tipo «informe»
    con sus datos en `t.report`; no usa la numeración ni los precios de las cotizaciones.
    Las plantillas son solo redacción técnica: nunca clientes, códigos ni precios. */
-const infPhotosPerSheet = 6;
+/* Tamaño de la foto en px de la hoja A4. En una hoja entran tres filas de dos fotos normales.
+   La medida libre (`w`, `h`) queda al estirar la foto desde su esquina y gana sobre `size`. */
+const infSizes = { normal: ["Normal", 334, 232], ancha: ["Ancha", 682, 232], grande: ["Grande", 682, 527] };
+const infPage = { w: 682, h: 877, gapX: 14, gapY: 8, min: 218 }; // Con el ancho mínimo entran tres por fila.
+const infSizeOf = p => p.w && p.h ? "libre" : infSizes[p.size] ? p.size : "normal";
+const infFrame = p => p.w && p.h ? [Number(p.w), Number(p.h)] : infSizes[infSizeOf(p)].slice(1);
+// Alto de la descripción (hasta 120 caracteres): en una foto angosta ocupa más líneas.
+const infCaptionHeight = w => w >= 300 ? 49 : w >= 250 ? 65 : 81;
+const infFigureHeight = p => { const [w, h] = infFrame(p); return h + 6 + infCaptionHeight(w); };
 const infFirstNumber = 1000; // El último informe hecho fuera del portal fue el 999-26.
 const infObjective = "Realizar las pruebas correspondientes y determinar la puesta en operación de los equipos de transferencia térmica.";
-const infClean = ["Limpieza química interior y exterior con desincrustantes biodegradables.", "Catalizador y abrillantador de protección de material blanco."];
-const infCare = "Realizar mantenimiento cada 3000 horas, con limpieza química exterior.";
-const infCoolant = "Utilizar el refrigerante recomendado por el fabricante del motor.";
-const infTemplates = [
-  { id: "radiador", label: "Radiador: mantenimiento y reparación", title: "Mantenimiento y reparación de radiador de H2O", reference: "Radiador de H2O",
-    rows: [["Radiador de H2O", "Inicial: 10 PSI\nFinal: 15 PSI"]],
-    steps: ["Prueba hidrostática inicial del radiador de H2O a 10 PSI.", infClean[0], "Sondeo de radiador.", infClean[1], "Aplicación de soldadura de aluminio.", "Prueba hidrostática final a 15 PSI."],
-    notes: ["Polución y grasa impregnada en el panal.", "Aletas de transferencia térmica deformadas.", "El radiador se reparó con soldadura de aluminio."],
-    recs: [infCare, infCoolant, "Realizar prueba hidrostática de 0 a 15 PSI."],
-    conclusion: ["El radiador de H2O queda OPERATIVO."] },
-  { id: "tanque", label: "Radiador: cambio de tanque", title: "Reparación de radiador de H2O con cambio de tanque superior", reference: "Radiador de H2O",
-    rows: [["Radiador de H2O", "Inicial: 10 PSI\nFinal: 15 PSI"]],
-    steps: ["Prueba hidrostática inicial del radiador de H2O a 10 PSI.", ...infClean, "Fabricación e instalación de tanque superior en aluminio de 2 mm.", "Aplicación de soldadura de aluminio.", "Prueba hidrostática final a 15 PSI."],
-    notes: ["Se cambió el tanque superior del radiador, en aluminio de 2 mm de espesor.", "Polución y grasa impregnada en el panal.", "Aletas de transferencia térmica deformadas."],
-    recs: [infCare, infCoolant, "Realizar prueba hidrostática de 0 a 15 PSI."],
-    conclusion: ["Se cambió 01 tanque superior en aluminio. El radiador de H2O queda OPERATIVO."] },
-  { id: "fabricacion", label: "Radiador: fabricación", title: "Fabricación de radiador de H2O", reference: "Radiador de H2O",
-    rows: [["Radiador de H2O", "Inicial: 10 PSI\nFinal: 0 a 15 PSI"]],
-    steps: ["Prueba hidrostática del radiador de H2O a 10 PSI, antes de instalar tanques y aleros.", ...infClean, "Aplicación de soldadura de aluminio.", "Fabricación de tanques superior e inferior en aluminio de 3 mm, según muestra y modelo.", "Instalación de tanques al panal nuevo.", "Prueba hidrostática final a 15 PSI."],
-    notes: ["Se cambió el panal y se fabricaron los tanques, todo en aluminio."],
-    recs: [infCare, infCoolant, "Realizar prueba hidrostática de 0 a 15 PSI."],
-    conclusion: ["El radiador de H2O queda OPERATIVO."] },
-  { id: "intercooler", label: "Intercooler: mantenimiento y reparación", title: "Mantenimiento y reparación de intercooler", reference: "Intercooler",
-    rows: [["Intercooler", "Final: 25 PSI"]],
-    steps: ["Prueba hidrostática inicial del intercooler.", ...infClean, "Aplicación de soldadura de aluminio.", "Prueba hidrostática final a 25 PSI."],
-    notes: ["Polución y grasa impregnada en el panal.", "Aletas de transferencia térmica deformadas.", "El intercooler se reparó con soldadura de aluminio."],
-    recs: [infCare, "Realizar prueba hidrostática de 0 a 25 PSI."],
-    conclusion: ["El intercooler queda OPERATIVO."] },
-  { id: "rad-int", label: "Radiador e intercooler", title: "Mantenimiento y reparación de radiador de H2O e intercooler", reference: "Radiador de H2O e intercooler",
-    rows: [["Radiador de H2O", "Inicial: 10 PSI\nFinal: 15 PSI"], ["Intercooler", "Final: 25 PSI"]],
-    steps: ["Prueba hidrostática inicial del radiador de H2O a 10 PSI.", "Prueba hidrostática inicial del intercooler.", infClean[0], "Sondeo de radiador.", infClean[1], "Aplicación de soldadura de aluminio.", "Prueba hidrostática final del radiador a 15 PSI.", "Prueba hidrostática final del intercooler a 25 PSI.", "Montaje del radiador e intercooler."],
-    notes: ["El intercooler no presenta fugas.", "Polución y grasa impregnada en el panal de ambos equipos.", "Aletas de transferencia térmica deformadas."],
-    recs: [infCare, infCoolant, "Realizar prueba hidrostática del radiador de 0 a 15 PSI.", "Realizar prueba hidrostática del intercooler de 0 a 25 PSI."],
-    conclusion: ["El radiador de H2O queda OPERATIVO.", "El intercooler queda OPERATIVO."] },
-  { id: "enfriador", label: "Enfriador de aceite", title: "Mantenimiento de enfriador de aceite", reference: "Enfriador de aceite",
-    rows: [["Enfriador de aceite", "Inicial: 90 PSI\nFinal: 120 PSI"]],
-    steps: ["Instalación de tapones y bridas para la prueba.", "Primera prueba hidrostática a 90 PSI.", "Incremento de temperatura del agua a 90 °C para observar fugas y rajaduras.", ...infClean, "Prueba hidráulica principal a 120 PSI."],
-    notes: ["El enfriador de aceite no presenta fugas.", "Polución y grasa impregnada en el exterior e interior del componente."],
-    recs: ["Realizar mantenimiento cada 3000 horas, con limpieza química exterior e interior.", "Realizar prueba hidrostática de 0 a 120 PSI."],
-    conclusion: ["El enfriador de aceite queda OPERATIVO."] },
-  { id: "completo", label: "Equipo completo", title: "Mantenimiento de equipo completo", reference: "Radiador completo",
-    rows: [["Radiador de H2O", "0 a 15 PSI"], ["Intercooler", "0 a 25 PSI"], ["Enfriador de aceite", "0 a 120 PSI"]],
-    steps: ["Desmontaje de accesorios.", "Instalación de tapones y bridas para la prueba.", "Prueba hidrostática del radiador de H2O de 0 a 15 PSI.", "Prueba hidrostática del intercooler de 0 a 25 PSI.", "Prueba hidrostática del enfriador de aceite de 0 a 120 PSI.", "Incremento de temperatura del agua a 90 °C para observar fugas y rajaduras.", ...infClean, "Armado general del equipo."],
-    notes: ["El radiador de H2O no presenta fugas.", "El intercooler no presenta fugas.", "El enfriador de aceite no presenta fugas.", "Aletas de transferencia térmica deformadas.", "Polución y grasa impregnada en el exterior e interior de los componentes."],
-    recs: [infCare, infCoolant, "Realizar prueba hidrostática del radiador de 0 a 15 PSI.", "Realizar prueba hidrostática del intercooler de 0 a 25 PSI.", "Realizar prueba hidrostática del enfriador de aceite de 0 a 120 PSI."],
-    conclusion: ["El radiador de H2O queda OPERATIVO.", "El intercooler queda OPERATIVO.", "El enfriador de aceite queda OPERATIVO."] },
-];
+const infCare = "Realizar Mtto cada 3000 hras. Limpieza química exterior.";
+const infCoolant = "Utilizar el refrigerante recomendable por el fabricante del motor.";
+/* Servicios del informe: son los del archivo «SERVICIOS» del 18/12/2026, en su orden, con la redacción de quote-templates.js,
+   la misma de las cotizaciones. Aquí solo se agrega lo propio del informe: componentes y presiones. */
+const infParts = {
+  rad: ["Radiador de H2O", "Inicial: 10 PSI\nFinal: 15 PSI", "0 a 15 psi"],
+  ic: ["Intercooler", "Final: 25 PSI", "0 a 25 psi"],
+  aceite: ["Enfriador de aceite", "Inicial: 90 PSI\nFinal: 120 PSI", "0 a 120 psi"],
+  ac: ["Enfriador de aceite A/C", "Final: 15 PSI", "0 a 15 psi"],
+  caja: ["Enfriador de caja", "Final: 25 PSI", "0 a 25 psi"],
+  cajaMant: ["Enfriador de caja", "Final: 120 PSI", "0 a 120 psi"],
+  cambios: ["Enfriador de aceite de caja de cambios", "Final: 25 PSI", "0 a 25 psi"],
+  condensador: ["Condensador de aire", "Final: 15 PSI", "0 a 15 psi"],
+  panel: ["Panel enfriador", "Final: 15 PSI", "0 a 15 psi"],
+  combustible: ["Tanque de combustible", "Inicial: 20 PSI\nFinal: 25 PSI", "0 a 25 psi"],
+  aire: ["Tanque de aire", "Prueba de hermeticidad", ""],
+};
+const infServices = {
+  "rad-eval": ["rad"], "rad-mant": ["rad"], "rad-rep": ["rad"], "ic-mant": ["ic"], "ic-rep": ["ic"],
+  "rad-ic-mant": ["rad", "ic"], "rad-ic-rep": ["rad", "ic"], "rad-mant-ic-rep": ["rad", "ic"], "ic-mant-rad-rep": ["rad", "ic"],
+  "colector-superior-solo": ["rad"], "enfriador-mant": ["aceite"], "enfriador-ac": ["ac"], "enfriador-caja-mant": ["cajaMant"], "enfriador-caja": ["caja"], "enfriador-caja-cambios": ["cambios"],
+  condensador: ["condensador"], "panel-enfriador": ["panel"], "colector-superior": ["rad", "ic"], "colector-inferior": ["rad", "ic"],
+  "ic-desmontaje": ["ic"], descarte: ["rad", "ic"], "tanque-combustible": ["combustible"], "tanque-aire": ["aire"], "colector-inferior-solo": ["rad"], "colector-ambos": ["rad", "ic"],
+};
+// Radiador que no queda operativo: su estado y su conclusión son otros.
+const infNotOperative = {
+  "rad-eval": ["", "Se recomienda el reemplazo de un radiador nuevo."],
+  descarte: ["Descartado", "El radiador de H2O queda DESCARTADO. Se recomienda cambiar por 1 nuevo."],
+};
+const infLower = s => s[0].toLowerCase() + s.slice(1);
+function infFromList(id) {
+  const x = LexQuoteTemplates.templates.find(x => x.id === "lx-" + id), parts = infServices[id].map(k => infParts[k]), other = infNotOperative[id];
+  return {
+    id, label: x.label, title: (x.options?.[0] || x.title).replace(/^Cambio de colector (superior|inferior),/, "Cambio de colector,").toUpperCase(), reference: parts.map((p, i) => i ? infLower(p[0]) : p[0]).join(" e "),
+    rows: parts.map(([name, test], i) => [name, test, other && !i ? other[0] : "Operativo"]),
+    steps: x.body.split("\n"), notes: x.findings,
+    recs: [infCare, ...(infServices[id].includes("rad") ? [infCoolant] : []), ...parts.filter(p => p[2]).map(p => `Realizar prueba hidrostática ${parts.length > 1 ? `del ${infLower(p[0])} ` : ""}de ${p[2]}.`)],
+    conclusion: parts.map(([name], i) => other && !i ? other[1] : `El ${infLower(name)} queda OPERATIVO.`),
+  };
+}
+const infTemplates = Object.keys(infServices).map(infFromList);
 const infRow = (name = "", test = "", state = "") => ({ name, code: "", test, finding: "", state });
 
 /* ---------- Crear y copiar ---------- */
@@ -78,7 +80,7 @@ function infUse(id) {
   if (some && infWritten(t) !== r.auto && !confirm("¿Reemplazar lo escrito por la plantilla «" + x.label + "»?")) return czRender();
   const codes = new Map(r.rows.map(row => [row.name, row.code]));
   t.equipment = x.title; r.reference = x.reference;
-  r.rows = x.rows.map(([name, test]) => ({ ...infRow(name, test, "Operativo"), code: codes.get(name) || (r.rows.length === 1 && x.rows.length === 1 ? r.rows[0].code : "") }));
+  r.rows = x.rows.map(([name, test, state = "Operativo"]) => ({ ...infRow(name, test, state), code: codes.get(name) || (r.rows.length === 1 && x.rows.length === 1 ? r.rows[0].code : "") }));
   for (const key of ["steps", "notes", "recs", "conclusion"]) r[key] = x[key].join("\n");
   r.auto = infWritten(t);
   save(); czRender(); toast("Plantilla lista. Revisa las presiones y las observaciones.");
@@ -116,13 +118,24 @@ function infAddPhotos(files) {
   infBusy++; toast(list.length === 1 ? "Subiendo foto…" : "Subiendo " + list.length + " fotos…");
   infQueue = infQueue.then(() => infUpload(id, list)).catch(e => czError(e.message));
 }
+// Huella de una foto ya reducida: la misma foto da siempre la misma.
+const infHash = async blob => [...new Uint8Array(await crypto.subtle.digest("SHA-256", await blob.arrayBuffer()))].join();
+async function infStoredHash(path) {
+  try {
+    if (!inv.urls.has(path)) inv.urls.set(path, invPhotoURL(path));
+    return await infHash(await (await fetch(await inv.urls.get(path))).blob());
+  } catch { inv.urls.delete(path); return ""; } // Sin conexión no se puede comparar: la foto entra igual.
+}
 async function infUpload(id, list) {
   let failed = "";
+  const hashes = await Promise.all((ticket(id)?.report.figures || []).map(p => infStoredHash(p.path)));
   for (const file of list) {
     try {
-      const path = await invSavePhoto(await invReduce(file)), t = ticket(id);
+      const blob = await invReduce(file), hash = await infHash(blob), same = hashes.indexOf(hash);
+      if (same >= 0 && !confirm("Esta foto ya está en el informe (Fig. " + (same + 1) + "). ¿Agregarla otra vez?")) continue;
+      const path = await invSavePhoto(blob), t = ticket(id);
       if (!t) break;
-      t.report.figures.push({ path, caption: "" }); save();
+      t.report.figures.push({ path, caption: "" }); hashes.push(hash); save();
     } catch (e) { failed = e.message || String(e); }
   }
   infBusy--;
@@ -140,7 +153,184 @@ function infMovePhoto(i) {
   const t = czCurrent(), p = t?.report.figures; if (!czEditable(t) || !i) return;
   [p[i - 1], p[i]] = [p[i], p[i - 1]]; save(); czRender();
 }
-const infOpen = () => !!czCurrent()?.report && czEditable(czCurrent()) && !!document.querySelector(".inf-sheet");
+function infPhotoSet(i, key, value) { const t = czCurrent(); if (!czEditable(t)) return; t.report.figures[i][key] = value; save(); czRender(); }
+
+/* Lo que se ve de la foto: el recorte guardado o toda. Fracciones del ancho y alto; la foto original no se toca. */
+const infWhole = { x: 0, y: 0, w: 1, h: 1 };
+const infClamp = (v, min, max) => Math.min(max, Math.max(min, v));
+function infPreset(i, size) {
+  const t = czCurrent(), p = t?.report.figures[i]; if (!czEditable(t) || !p || !infSizes[size]) return;
+  delete p.w; delete p.h; infPhotoSet(i, "size", size);
+}
+// Medida libre con la proporción de la foto, dentro de lo que entra en una hoja.
+function infFit(w, ratio) {
+  const high = infPage.h - 6 - infCaptionHeight(0);
+  w = Math.min(infClamp(w, infPage.min, infPage.w), high * ratio);
+  return [Math.round(w), Math.round(w / ratio)];
+}
+/* Estirar la foto desde su esquina. Conserva la proporción; si estaba llenando el recuadro, lo visible queda como recorte. */
+function infResizer(i) {
+  const t = czCurrent(), p = t?.report.figures[i], box = document.querySelectorAll(".inf-photos [data-inf-photo]")[i]?.closest(".inf-photo"), img = box?.querySelector("img");
+  if (!czEditable(t) || !p || !img?.naturalWidth) return null;
+  const view = box.querySelector(".inf-view"), start = view.offsetWidth, ratio = view.offsetWidth / view.offsetHeight;
+  if (img.dataset.fill) {
+    const W = img.offsetWidth, H = img.offsetHeight;
+    img.dataset.crop = [-img.offsetLeft / W, -img.offsetTop / H, view.offsetWidth / W, view.offsetHeight / H].join(); delete img.dataset.fill;
+  }
+  let size = null;
+  return {
+    start,
+    to(w) { size = infFit(w, ratio); Object.assign(box.style, { width: size[0] + "px", height: size[1] + "px" }); box.classList.add("inf-sizing"); infPlace(img); },
+    keep() {
+      if (size) {
+        [p.w, p.h] = size; delete p.fill;
+        if (img.dataset.crop) { const [x, y, w, h] = img.dataset.crop.split(",").map(Number); p.crop = { x, y, w, h }; }
+        save();
+      }
+      czRender();
+    },
+  };
+}
+function infResize(e, i) {
+  if (e.button) return;
+  const r = infResizer(i), knob = e.currentTarget; if (!r) return;
+  e.preventDefault(); knob.setPointerCapture(e.pointerId);
+  // La hoja puede verse reducida en pantallas chicas: se convierte a px de la hoja.
+  const from = e.clientX, zoom = knob.getBoundingClientRect().width / knob.offsetWidth || 1;
+  knob.onpointermove = m => r.to(r.start + (m.clientX - from) / zoom);
+  knob.onpointerup = () => { knob.onpointermove = knob.onpointerup = knob.onpointercancel = null; r.keep(); };
+  knob.onpointercancel = () => { knob.onpointermove = knob.onpointerup = knob.onpointercancel = null; czRender(); };
+}
+function infResizeKey(e, i) {
+  const step = { ArrowRight: 20, ArrowDown: 20, ArrowLeft: -20, ArrowUp: -20 }[e.key]; if (!step) return;
+  e.preventDefault();
+  const r = infResizer(i), label = e.currentTarget.getAttribute("aria-label"); if (!r) return;
+  r.to(r.start + step); r.keep();
+  document.querySelector(`[aria-label="${label}"]`)?.focus({ preventScroll: true });
+}
+
+/* Señalar una falla: figuras rojas sobre la foto. Sin `type` es un círculo (así se guardaron las primeras). */
+const infShapes = { circle: "Círculo", rect: "Rectángulo", arrow: "Flecha", line: "Línea" };
+const infIsLine = m => m.type === "line" || m.type === "arrow";
+function infShape(m) {
+  const pc = v => v * 100 + "%", pen = 'fill="none" stroke="#e3120b" stroke-width="3"';
+  if (infIsLine(m)) return `<line x1="${pc(m.x1)}" y1="${pc(m.y1)}" x2="${pc(m.x2)}" y2="${pc(m.y2)}" ${pen} ${m.type === "arrow" ? 'marker-end="url(#inf-tip)"' : ""}/>`;
+  if (m.type === "rect") return `<rect x="${pc(m.x - m.rx)}" y="${pc(m.y - m.ry)}" width="${pc(m.rx * 2)}" height="${pc(m.ry * 2)}" ${pen}/>`;
+  return `<ellipse cx="${pc(m.x)}" cy="${pc(m.y)}" rx="${pc(m.rx)}" ry="${pc(m.ry)}" ${pen}/>`;
+}
+const infMarks = p => { const marks = p.marks || []; return `<svg class="inf-marks" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${marks.some(m => m.type === "arrow") ? '<defs><marker id="inf-tip" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#e3120b"/></marker></defs>' : ""}${marks.map(infShape).join("")}</svg>`; };
+function infDraw(type, [x1, y1], [x2, y2]) {
+  if (type === "line" || type === "arrow") return { type, x1, y1, x2, y2 };
+  return { ...(type === "rect" ? { type } : {}), x: (x1 + x2) / 2, y: (y1 + y2) / 2, rx: Math.abs(x2 - x1) / 2, ry: Math.abs(y2 - y1) / 2 };
+}
+// Un clic suelto no deja una figura diminuta.
+const infBig = m => infIsLine(m) ? Math.hypot(m.x2 - m.x1, m.y2 - m.y1) > .02 : m.rx > .01 && m.ry > .01;
+/* Ventana con la foto en grande, para señalar o recortar. `place` la acomoda al tamaño de la pantalla. */
+async function infDialog(i, cls, title, bar) {
+  const t = czCurrent(), p = t?.report.figures[i]; if (!czEditable(t) || !p || document.querySelector(".inf-dialog")) return null;
+  let url; try { url = await inv.urls.get(p.path); } catch { /* se avisa abajo */ }
+  if (!url || document.querySelector(".inf-dialog")) { if (!url) czError("Espera a que cargue la foto."); return null; }
+  const box = document.createElement("div");
+  box.className = "inf-dialog " + cls; box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true"); box.setAttribute("aria-label", title);
+  box.innerHTML = `<div class="inf-dialog-bar">${bar}<button class="button primary inf-done">Listo</button></div><div class="inf-dialog-area"><div class="inf-dialog-photo"><img src="${url}" alt="Foto ${i + 1}" draggable="false"><div class="inf-layer"></div></div></div>`;
+  const area = box.querySelector(".inf-dialog-area"), photo = box.querySelector(".inf-dialog-photo"), img = box.querySelector("img"), layer = box.querySelector(".inf-layer");
+  const view = cls === "inf-marker" && p.crop || infWhole;
+  const place = () => {
+    const w = img.naturalWidth * view.w, h = img.naturalHeight * view.h, scale = Math.min((area.clientWidth - 40) / w, (area.clientHeight - 40) / h);
+    Object.assign(photo.style, { width: w * scale + "px", height: h * scale + "px" });
+    for (const e of [img, layer]) Object.assign(e.style, { width: w * scale / view.w + "px", height: h * scale / view.h + "px", left: -view.x * w * scale / view.w + "px", top: -view.y * h * scale / view.h + "px" });
+  };
+  const close = () => { document.removeEventListener("keydown", key); window.removeEventListener("resize", place); box.remove(); czRender(); };
+  const key = e => { if (e.key === "Escape") close(); };
+  // Punto del mouse en fracciones de la foto original, sin salir de lo visible.
+  const at = e => { const r = layer.getBoundingClientRect(); return [infClamp((e.clientX - r.left) / r.width, view.x, view.x + view.w), infClamp((e.clientY - r.top) / r.height, view.y, view.y + view.h)]; };
+  document.body.append(box);
+  try { await img.decode(); } catch { box.remove(); czError("No se pudo abrir la foto."); return null; }
+  place(); window.addEventListener("resize", place); document.addEventListener("keydown", key);
+  box.querySelector(".inf-done").addEventListener("click", close); box.querySelector(".inf-done").focus();
+  return { p, box, photo, layer, view, at };
+}
+let infShapeNow = "circle";
+async function infMark(i) {
+  const icons = { circle: '<ellipse cx="11" cy="8" rx="10" ry="7"/>', rect: '<rect x="1" y="1" width="20" height="14"/>', arrow: '<path d="M1 15L20 2M11 1.5L20 2L16.5 10"/>', line: '<path d="M1 15L21 1"/>' };
+  const d = await infDialog(i, "inf-marker", "Señalar en la foto " + (i + 1), `<span><b>Foto ${i + 1}.</b> Elige una figura y arrastra sobre la falla. La × la quita.</span><div class="inf-shapes" role="group" aria-label="Figura">${Object.entries(infShapes).map(([k, label]) => `<button data-shape="${k}" aria-pressed="${k === infShapeNow}"><svg viewBox="0 0 22 16" fill="none" stroke="#e3120b" stroke-width="2.4" aria-hidden="true">${icons[k]}</svg>${label}</button>`).join("")}</div>`);
+  if (!d) return;
+  const { p, box, photo, layer, view, at } = d, marks = [...(p.marks || [])];
+  let from = null, draft = null;
+  const draw = () => {
+    layer.innerHTML = infMarks({ marks: draft ? [...marks, draft] : marks }) + marks.map((m, k) => {
+      const [x, y] = infIsLine(m) ? [m.x1, m.y1] : m.type === "rect" ? [m.x + m.rx, m.y - m.ry] : [m.x + m.rx * .71, m.y - m.ry * .71], name = infShapes[m.type || "circle"].toLowerCase();
+      // Si el recorte tapa la esquina de la figura, la × queda en el borde visible.
+      return `<button class="inf-unmark" data-k="${k}" style="left:${infClamp(x, view.x, view.x + view.w) * 100}%;top:${infClamp(y, view.y, view.y + view.h) * 100}%" title="Quitar ${name}" aria-label="Quitar ${name} ${k + 1}">×</button>`;
+    }).join("");
+  };
+  const keep = () => { p.marks = marks.map(m => ({ ...m })); save(); };
+  box.querySelector(".inf-shapes").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    infShapeNow = b.dataset.shape; box.querySelectorAll(".inf-shapes button").forEach(x => x.setAttribute("aria-pressed", x === b));
+  });
+  photo.addEventListener("pointerdown", e => { if (e.button || e.target.closest("button")) return; e.preventDefault(); from = at(e); photo.setPointerCapture(e.pointerId); });
+  photo.addEventListener("pointermove", e => { if (from) { draft = infDraw(infShapeNow, from, at(e)); draw(); } });
+  photo.addEventListener("pointerup", () => {
+    if (!from) return; // Al soltar sobre una × no se redibuja: se perdería el clic.
+    if (draft && infBig(draft)) { marks.push(draft); keep(); }
+    from = draft = null; draw();
+  });
+  photo.addEventListener("pointercancel", () => { from = draft = null; draw(); });
+  layer.addEventListener("click", e => { const b = e.target.closest(".inf-unmark"); if (b) { marks.splice(Number(b.dataset.k), 1); keep(); draw(); } });
+  draw();
+}
+/* Recortar: se mueven los bordes o el recuadro entero. Se puede volver a abrir y cambiar, o quitar el recorte. */
+async function infCrop(i) {
+  const d = await infDialog(i, "inf-cropper", "Recortar la foto " + (i + 1), `<span><b>Foto ${i + 1}.</b> Mueve los bordes: lo oscuro no sale en el informe.</span><button class="button outline inf-uncrop">Quitar recorte</button>`);
+  if (!d) return;
+  const { p, box, photo, layer, at } = d, least = .05;
+  const knobs = { nw: "0,0", n: "50,0", ne: "100,0", e: "100,50", se: "100,100", s: "50,100", sw: "0,100", w: "0,50" };
+  layer.innerHTML = infMarks(p) + `<div class="inf-crop-box">${Object.entries(knobs).map(([k, v]) => { const [x, y] = v.split(","); return `<i data-side="${k}" style="left:calc(${x}% - 13px);top:calc(${y}% - 13px);cursor:${k}-resize"></i>`; }).join("")}</div>`;
+  const frame = layer.querySelector(".inf-crop-box");
+  let c = { ...(p.crop || infWhole) }, from = null;
+  const draw = () => Object.assign(frame.style, { left: c.x * 100 + "%", top: c.y * 100 + "%", width: c.w * 100 + "%", height: c.h * 100 + "%" });
+  const keep = () => {
+    if (c.w > .995 && c.h > .995) delete p.crop; else p.crop = { ...c };
+    // Con medida libre se conserva el ancho y el alto sigue a la nueva proporción.
+    const img = photo.querySelector("img");
+    if (p.w) [p.w, p.h] = infFit(p.w, img.naturalWidth * c.w / (img.naturalHeight * c.h));
+    save();
+  };
+  photo.addEventListener("pointerdown", e => {
+    if (e.button || !e.target.closest(".inf-crop-box")) return;
+    e.preventDefault(); from = { at: at(e), side: e.target.dataset.side || "", c: { ...c } }; photo.setPointerCapture(e.pointerId);
+  });
+  photo.addEventListener("pointermove", e => {
+    if (!from) return;
+    const [x, y] = at(e), dx = x - from.at[0], dy = y - from.at[1], o = from.c, side = from.side;
+    if (!side) c = { ...o, x: infClamp(o.x + dx, 0, 1 - o.w), y: infClamp(o.y + dy, 0, 1 - o.h) };
+    else {
+      let l = o.x, t = o.y, r = o.x + o.w, b = o.y + o.h;
+      if (side.includes("w")) l = infClamp(l + dx, 0, r - least);
+      if (side.includes("e")) r = infClamp(r + dx, l + least, 1);
+      if (side.includes("n")) t = infClamp(t + dy, 0, b - least);
+      if (side.includes("s")) b = infClamp(b + dy, t + least, 1);
+      c = { x: l, y: t, w: r - l, h: b - t };
+    }
+    draw();
+  });
+  photo.addEventListener("pointerup", () => { if (from) { from = null; keep(); } });
+  photo.addEventListener("pointercancel", () => { if (from) { c = from.c; from = null; draw(); } });
+  box.querySelector(".inf-uncrop").addEventListener("click", () => { c = { ...infWhole }; keep(); draw(); });
+  draw();
+}
+/* Acomoda lo visible de la foto y sus figuras en el espacio: completa, o llenándolo (se corta lo que sobra). */
+function infPlace(img) {
+  const box = img.closest(".inf-photo"), view = img.parentElement, W = box.offsetWidth, H = box.offsetHeight; if (!W || !img.naturalWidth) return;
+  const [x, y, cw, ch] = (img.dataset.crop || "0,0,1,1").split(",").map(Number), w = img.naturalWidth * cw, h = img.naturalHeight * ch;
+  const scale = Math[img.dataset.fill ? "max" : "min"](W / w, H / h), a = Math.round(w * scale), b = Math.round(h * scale), vw = Math.min(a, W), vh = Math.min(b, H);
+  const left = Math.round((W - vw) / 2), top = Math.round((H - vh) / 2);
+  Object.assign(view.style, { inset: "auto", left: left + "px", top: top + "px", width: vw + "px", height: vh + "px" });
+  for (const e of [img, view.querySelector(".inf-marks")]) if (e) Object.assign(e.style, { width: a / cw + "px", height: b / ch + "px", left: Math.round((vw - a) / 2) - x * a / cw + "px", top: Math.round((vh - b) / 2) - y * b / ch + "px" });
+  const knob = box.querySelector(".inf-resize"); if (knob) Object.assign(knob.style, { left: left + vw + "px", top: top + vh + "px" });
+}
+const infOpen = () => !document.querySelector(".inf-dialog") && !!czCurrent()?.report && czEditable(czCurrent()) && !!document.querySelector(".inf-sheet");
 document.addEventListener("paste", e => {
   if (!infOpen()) return;
   // Excel y Word copian el texto también como imagen: dentro de un campo gana el texto.
@@ -154,7 +344,11 @@ document.addEventListener("paste", e => {
 });
 /* Arrastrar: se puede soltar en cualquier parte de la pantalla del informe. */
 const infDrag = on => document.querySelector(".cz-paper")?.classList.toggle("inf-drag", on);
-const infDragging = e => infOpen() && [...(e.dataTransfer?.types || [])].includes("Files");
+// Una foto de la misma página también viaja como archivo: al soltarla no se agrega de nuevo.
+let infInside = false;
+document.addEventListener("dragstart", () => { infInside = true; });
+for (const end of ["dragend", "pointermove"]) document.addEventListener(end, () => { infInside = false; });
+const infDragging = e => !infInside && infOpen() && [...(e.dataTransfer?.types || [])].includes("Files");
 document.addEventListener("dragover", e => { if (infDragging(e)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; infDrag(true); } });
 document.addEventListener("dragleave", e => { if (!e.relatedTarget) infDrag(false); });
 document.addEventListener("drop", e => { if (infDragging(e)) { e.preventDefault(); infDrag(false); infAddPhotos(e.dataTransfer.files); } });
@@ -163,7 +357,7 @@ async function infLoadPhotos(root, strict) {
     const path = img.dataset.infPhoto;
     try {
       if (!inv.urls.has(path)) inv.urls.set(path, invPhotoURL(path));
-      img.src = await inv.urls.get(path); await img.decode();
+      img.src = await inv.urls.get(path); await img.decode(); infPlace(img);
     } catch {
       if (!strict && !img.isConnected) return;
       inv.urls.delete(path); img.alt = "No se pudo cargar la foto";
@@ -219,18 +413,49 @@ function infBody(t, mode) {
     + section("Conclusión", list("conclusion", false, "Conclusión"), "inf-end");
   return { count: n, html: `<div class="sheet inf-sheet inf-report">${mode === "pdf" ? infHead(t, mode) : infHead(t, mode, czField(mode, t.serial, "infUnit(this.value)", { id: "inf-unit", ph: "Unidad (opcional)", cls: "up", attrs: 'aria-label="Unidad"' }))}<div class="inf-body">${html}</div>${infFoot}</div>` };
 }
+/* Reparte las fotos en orden, por filas: cada fila recibe las que entran a lo ancho y ninguna se parte entre hojas.
+   `free` son los espacios normales que quedan libres: en la última fila y debajo de ella. */
+function infPages(photos) {
+  const pages = [[]], slot = infFigureHeight({}), [slotWidth] = infFrame({});
+  let y = 0, x = 0, high = 0; // Alto usado por las filas anteriores; ancho y alto de la fila actual.
+  photos.forEach((p, i) => {
+    const w = infFrame(p)[0], h = infFigureHeight(p);
+    const fits = x && x + infPage.gapX + w <= infPage.w && y + Math.max(high, h) <= infPage.h;
+    if (!fits) {
+      if (x) y += high + infPage.gapY;
+      if (y + h > infPage.h) { pages.push([]); y = 0; }
+      pages.at(-1).push([]); x = high = 0;
+    }
+    pages.at(-1).at(-1).push(i);
+    x += (x ? infPage.gapX : 0) + w; high = Math.max(high, h);
+  });
+  const beside = x && y + Math.max(high, slot) <= infPage.h ? Math.floor((infPage.w - x) / (slotWidth + infPage.gapX)) : 0;
+  if (beside) high = Math.max(high, slot);
+  if (x) y += high + infPage.gapY;
+  return { pages, free: [beside, Math.max(0, Math.floor((infPage.h - y + infPage.gapY) / (slot + infPage.gapY))) * 2] };
+}
 function infPhotoSheets(t, mode, number) {
-  const photos = t.report.figures, edit = mode !== "pdf";
-  // Al editar siempre queda un espacio libre; en el PDF solo salen las hojas con fotos.
-  const sheets = edit ? Math.floor(photos.length / infPhotosPerSheet) + 1 : Math.ceil(photos.length / infPhotosPerSheet);
+  const photos = t.report.figures, edit = mode !== "pdf", { pages, free } = infPages(photos);
+  const empty = i => `<figure class="no-pdf"><label class="inf-photo inf-empty"><input type="file" accept="image/*" multiple aria-label="Agregar foto ${i + 1}" onchange="infAddPhotos(this.files)"><span>＋ Agregar foto<small>Clic, Ctrl + V o arrastrar</small></span></label><figcaption class="inf-hint">Aquí se escribe la descripción de la foto.</figcaption></figure>`;
   const slot = i => {
-    const p = photos[i];
-    if (!p) return edit ? `<figure class="no-pdf"><label class="inf-photo inf-empty"><input type="file" accept="image/*" multiple aria-label="Agregar foto ${i + 1}" onchange="infAddPhotos(this.files)"><span>＋ Agregar foto<small>Clic, Ctrl + V o arrastrar</small></span></label><figcaption class="inf-hint">Aquí se escribe la descripción de la foto.</figcaption></figure>` : "";
-    const tools = edit ? `<span class="no-pdf inf-photo-tools">${i ? `<button class="cz-x" title="Mover antes" aria-label="Mover foto ${i + 1} antes" onclick="infMovePhoto(${i})">‹</button>` : ""}<button class="cz-x" title="Quitar foto" aria-label="Quitar foto ${i + 1}" onclick="infRemovePhoto(${i})">×</button></span>` : "";
-    const caption = edit ? `<textarea class="ed inf-caption" rows="3" maxlength="120" aria-label="Descripción de la foto ${i + 1}" placeholder="Escribe una pequeña descripción (opcional)" oninput="infCaption(${i},this.value)">${esc(p.caption)}</textarea>` : esc(p.caption);
-    return `<figure><div class="inf-photo"><img data-inf-photo="${esc(p.path)}" alt="Foto ${i + 1}">${tools}</div><figcaption><b>Fig. ${i + 1}.</b> ${caption}</figcaption></figure>`;
+    const p = photos[i], size = infSizeOf(p), [w, h] = infFrame(p), n = i + 1;
+    const sizes = [...Object.entries(infSizes).map(([k, [label]]) => [k, label]), ...(p.w ? [["libre", "A medida"]] : [])];
+    const tools = edit ? `<span class="no-pdf inf-photo-tools">${i ? `<button class="cz-x" title="Mover antes" aria-label="Mover foto ${n} antes" onclick="infMovePhoto(${i})">‹</button>` : ""}<button class="cz-x" title="Quitar foto" aria-label="Quitar foto ${n}" onclick="infRemovePhoto(${i})">×</button></span>
+      <span class="no-pdf inf-photo-bar inf-photo-top"><select aria-label="Tamaño de la foto ${n}" title="Tamaño de la foto" onchange="infPreset(${i},this.value)">${sizes.map(([k, label]) => `<option value="${k}" ${k === size ? "selected" : ""}>${label}</option>`).join("")}</select>${p.w ? "" : `<button title="${p.fill ? "Mostrar la foto completa" : "Llenar el recuadro, sin bordes"}" aria-label="${p.fill ? "Mostrar completa" : "Llenar el recuadro con"} la foto ${n}" onclick="infPhotoSet(${i},'fill',${!p.fill})">${p.fill ? "Completa" : "Llenar"}</button>`}</span>
+      <span class="no-pdf inf-photo-bar"><button title="Recortar la foto" aria-label="Recortar la foto ${n}" onclick="infCrop(${i})">Recortar</button><button title="Señalar una falla con círculo, rectángulo, flecha o línea" aria-label="Señalar en la foto ${n}" onclick="infMark(${i})"><i></i>Señalar</button></span>
+      <button class="no-pdf inf-resize" title="Arrastra para cambiar el tamaño" aria-label="Cambiar el tamaño de la foto ${n}" onpointerdown="infResize(event,${i})" onkeydown="infResizeKey(event,${i})"></button>` : "";
+    const caption = edit ? `<textarea class="ed inf-caption" style="width:${w - 50}px;height:${infCaptionHeight(w)}px" rows="3" maxlength="120" aria-label="Descripción de la foto ${n}" placeholder="Escribe una pequeña descripción (opcional)" oninput="infCaption(${i},this.value)">${esc(p.caption)}</textarea>` : esc(p.caption);
+    return `<figure style="width:${w}px"><div class="inf-photo" style="width:${w}px;height:${h}px"><div class="inf-view"><img data-inf-photo="${esc(p.path)}" ${p.fill && !p.w ? 'data-fill="1"' : ""} ${p.crop ? `data-crop="${[p.crop.x, p.crop.y, p.crop.w, p.crop.h].map(Number).join()}"` : ""} draggable="false" alt="Foto ${n}">${p.marks?.length ? infMarks(p) : ""}</div>${tools}</div><figcaption style="height:${infCaptionHeight(w)}px"><b>Fig. ${n}.</b> ${caption}</figcaption></figure>`;
   };
-  return Array.from({ length: sheets }, (_, s) => `<div class="sheet inf-sheet inf-photos">${infHead(t, mode)}<h2><i>${number}.</i> Registro fotográfico</h2><div class="inf-grid">${Array.from({ length: infPhotosPerSheet }, (_, k) => slot(s * infPhotosPerSheet + k)).join("")}</div>${infFoot}</div>`).join("");
+  // Al editar siempre queda un espacio libre; en el PDF solo salen las hojas con fotos.
+  const row = html => `<div class="inf-row">${html}</div>`, sheets = pages.map(rows => rows.map(list => list.map(slot).join("")));
+  if (edit) {
+    let next = photos.length; const blanks = n => Array.from({ length: n }, () => empty(next++)).join(""), [beside, below] = free;
+    if (beside) sheets.at(-1)[sheets.at(-1).length - 1] += blanks(beside);
+    if (!beside && !below) sheets.push([]);
+    for (let n = beside || below ? below : 6; n > 0; n -= 2) sheets.at(-1).push(blanks(2));
+  }
+  return sheets.filter(rows => rows.length).map(rows => `<div class="sheet inf-sheet inf-photos">${infHead(t, mode)}<h2><i>${number}.</i> Registro fotográfico</h2><div class="inf-grid">${rows.map(row).join("")}</div>${infFoot}</div>`).join("");
 }
 function infSheets(t, mode) {
   const body = infBody(t, mode);
