@@ -1,7 +1,6 @@
 /* Compras: el registro de facturas de compra de las hojas COMPRAS ALEX y COMPRAS-LEXSAN. Solo oficina.
    Dos pestañas, según el RUC que compra, y las mismas 20 columnas de la hoja, con su nombre y su orden.
-   Cada línea es { id, b: "alex" | "lexsan", v: [20 valores] }. El historial del Excel es un solo documento que no se
-   modifica; lo nuevo y lo editado va aparte y lo reemplaza por id, igual que en Seguimiento. */
+   Cada línea es { id, b: "alex" | "lexsan", v: [20 valores] } y un documento aparte. */
 const rcBooks = { alex: "Alex Neyra", lexsan: "LEXSAN Radiadores" };
 const rcLexsanRuc = "20614867443";
 const rcColumns = ["FECHA DE EMISION", "FACTURA", "GUI R", "N.CREDITO", "FACTURA DE TRANSPORTES", "EMPRESA", "COD", "ARTICULO", "CANT", "P.UNITARIO", "SUB TOTAL", "1.18", "IGV 18%", "TOTAL", "IMPORTE TOTAL", "ESTADO", "F.PAGO", "M.PAGO", "COD OPERACIÓN", "OBSERVACION"];
@@ -9,15 +8,14 @@ const rcAt = Object.fromEntries(rcColumns.map((c, i) => [c, i]));
 const rcDates = new Set(["FECHA DE EMISION", "F.PAGO"]), rcLong = new Set(["ARTICULO", "OBSERVACION"]);
 const rcAmounts = new Set(["P.UNITARIO", "SUB TOTAL", "1.18", "IGV 18%", "TOTAL", "IMPORTE TOTAL"]);
 const rcHead = ["FECHA DE EMISION", "FACTURA", "GUI R", "N.CREDITO", "FACTURA DE TRANSPORTES", "EMPRESA"], rcPay = ["ESTADO", "F.PAGO", "M.PAGO", "COD OPERACIÓN"];
-const rcLocalKey = "lexsan_compras_local", rcLocalHistory = "lexsan_compras_historial";
-const rc = { active: false, book: "lexsan", search: "", month: "", due: false, limit: 100, history: null, edited: new Map(), revisions: new Map(), rows: [], draft: null, busy: false, reading: false, watching: null, loading: null };
+const rcLocalKey = "lexsan_compras_local";
+const rc = { active: false, book: "lexsan", search: "", month: "", due: false, limit: 100, edited: new Map(), revisions: new Map(), rows: [], draft: null, busy: false, reading: false, watching: null, loading: null };
 const rcGet = (x, column) => x.v[rcAt[column]] ?? "";
 const rcIsDate = s => /^\d{4}-\d\d-\d\d$/.test(s);
 const rcOwes = x => /^(P\.? ?PAG|PENDIENTE|REVISAR|FALTA)/.test(rcGet(x, "ESTADO"));
 const rcRound = (n, d = 2) => Math.round((n + Number.EPSILON) * 10 ** d) / 10 ** d;
 const rcNumber = text => { const s = String(text).replace(/S\/\.?|\s|,(?=\d{3}(\D|$))/g, "").replace(",", "."); return s === "" ? "" : /^-?\d*\.?\d+$/.test(s) ? rcRound(Number(s), 6) : NaN; };
-/* Las filas de solo un monto son sumas que la hoja llevaba al pie: se ven, pero no se vuelven a sumar. */
-const rcTotal = x => (rcGet(x, "ARTICULO") || rcGet(x, "FACTURA")) && typeof rcGet(x, "TOTAL") === "number" ? rcGet(x, "TOTAL") : 0;
+const rcTotal = x => typeof rcGet(x, "TOTAL") === "number" ? rcGet(x, "TOTAL") : 0;
 /* Los mismos cálculos de la hoja: el precio ya incluye IGV; «1.18» es la base sin IGV. */
 const rcAmountsOf = (qty, price) => { const sub = typeof qty === "number" && typeof price === "number" ? qty * price : ""; return sub === "" ? ["", "", "", ""] : [rcRound(sub), rcRound(sub / 1.18), rcRound(sub - rcRound(sub / 1.18)), rcRound(sub)]; };
 
@@ -36,21 +34,29 @@ function rcWatch() {
 }
 function rcLoad() {
   return rc.loading ||= (async () => {
-    const [history] = await Promise.all([LexStore.mode === "local" ? JSON.parse(localStorage.getItem(rcLocalHistory) || "null") : LexStore.adapter.purchaseHistory(), rcWatch(), provLoad().catch(error => console.error(error))]);
-    rc.history = history?.records || null; rcMerge();
+    await Promise.all([rcWatch(), provLoad().catch(error => console.error(error))]); rcMerge();
   })().catch(error => { rc.loading = null; throw error; });
 }
-/* De la más reciente a la más antigua, con las líneas de una factura juntas y en su orden.
-   Una línea sin fecha, o con fecha futura por error, queda junto a la anterior de la hoja. */
+/* Compras empieza el 1 de enero de 2027 (hora de Lima). Hasta entonces hay unas compras de ejemplo, que solo viven aquí,
+   y lo que se registre es práctica. Desde ese día ambas cosas dejan de verse; nada se borra de la base. */
+const rcStart = "2027-01-01T05:00:00.000Z";
+const rcTrial = () => new Date().toISOString() < rcStart;
+const rcHidden = x => !rcTrial() && String(x.at || "") < rcStart;
+const rcSample = x => x.id.startsWith("ej-");
+const rcSamples = [
+  ["alex", "2026-12-21", "F001-101", "", "FERRETERIA DE EJEMPLO S.A.C.", [["", "DISCO DE CORTE 4 1/2", 10, 4.5], ["", "PEGAMENTO EPOXICO", 6, 12]], "CANCELADO", "2026-12-21", "EFECTIVO", ""],
+  ["alex", "2026-12-15", "E001-52", "", "TRANSPORTES DE EJEMPLO E.I.R.L.", [["", "SERVICIO DE TRANSPORTE DE CARGA", 1, 35]], "CANCELADO", "2026-12-16", "YAPE", "000123"],
+  ["lexsan", "2026-12-22", "F001-2050", "T001-310", "RADIADORES DE EJEMPLO S.A.C.", [["RAD-01", "RADIADOR VOLVO FH", 1, 1350], ["INT-07", "PANAL DE INTERCOOLER", 1, 1180]], "P.PAGO", "", "", ""],
+  ["lexsan", "2026-12-18", "F003-774", "", "QUIMICOS DE EJEMPLO E.I.R.L.", [["", "THINNER ACRILICO GL", 8, 16]], "CANCELADO", "2026-12-18", "TRANSFERENCIA", "6071484"],
+].flatMap(([b, date, bill, guide, company, lines, state, paid, how, op], i) => lines.map(([cod, item, qty, price], n) => ({
+  id: `ej-${i}-${n}`, b, at: "2026-12-23T00:00:00.000Z", n,
+  v: [date, bill, guide, "", "", company, cod, item, qty, price, ...rcAmountsOf(qty, price), n ? "" : lines.reduce((sum, l) => sum + l[2] * l[3], 0), state, paid, how, op, "EJEMPLO"],
+})));
+/* De la más reciente a la más antigua, con las líneas de una factura juntas y en su orden. */
 function rcMerge() {
-  const limit = new Date(Date.now() + 60 * 864e5).toISOString().slice(0, 10), valid = f => rcIsDate(f) && f <= limit, all = [], known = new Set();
-  const last = {};
-  (rc.history || []).forEach((old, i) => {
-    const x = rc.edited.get(old.id) || old, f = valid(rcGet(x, "FECHA DE EMISION")) ? rcGet(x, "FECHA DE EMISION") : ""; known.add(x.id);
-    last[x.b] = f || last[x.b] || ""; all.push({ x, key: last[x.b], at: "", n: i });
-  });
-  for (const x of rc.edited.values()) if (!known.has(x.id)) all.push({ x, key: valid(rcGet(x, "FECHA DE EMISION")) ? rcGet(x, "FECHA DE EMISION") : String(x.at).slice(0, 10), at: x.at || "", n: x.n || 0 });
-  all.sort((a, b) => b.key.localeCompare(a.key) || b.at.localeCompare(a.at) || a.n - b.n);
+  const limit = new Date(Date.now() + 60 * 864e5).toISOString().slice(0, 10), key = x => { const f = rcGet(x, "FECHA DE EMISION"); return rcIsDate(f) && f <= limit ? f : String(x.at).slice(0, 10); };
+  const all = [...new Map([...rcSamples.map(x => [x.id, x]), ...rc.edited]).values()].filter(x => !rcHidden(x)).map(x => ({ x, key: key(x), at: x.at || "", n: x.n || 0 }));
+  all.sort((a, b) => b.key.localeCompare(a.key) || b.at.localeCompare(a.at) || rcRef(a.x).localeCompare(rcRef(b.x)) || a.n - b.n);
   rc.rows = all.map(r => r.x); rc.finder = new Map(all.map(r => [r.x.id, { month: r.key.slice(0, 7), text: segFold(r.x.v.join(" ")) }]));
 }
 async function rcStore(list) {
@@ -63,20 +69,6 @@ async function rcStore(list) {
   for (const x of list) rc.edited.set(x.id, x);
   rcMerge();
 }
-/* Carga única del historial del Excel (archivo privado, fuera del repositorio). */
-async function rcImport(file) {
-  if (!file || rc.busy) return;
-  const status = document.getElementById("rc-import"); rc.busy = true;
-  try {
-    const data = JSON.parse(await file.text());
-    if (data.tipo !== "lexsan-compras" || !Array.isArray(data.records) || data.records.some(x => !rcBooks[x.b] || x.v?.length !== rcColumns.length)) throw Error("Ese archivo no es el historial de compras.");
-    status.textContent = "Cargando…";
-    if (LexStore.mode === "local") localStorage.setItem(rcLocalHistory, JSON.stringify(data)); else await LexStore.adapter.savePurchaseHistory(data);
-    rc.loading = null; rc.busy = false; await rcLoad(); toast(`${provCount(data.records.length, "línea cargada", "líneas cargadas")}.`); rcRender();
-  } catch (error) { console.error(error); status.textContent = error instanceof SyntaxError ? "Ese archivo no es el historial de compras." : error.code ? "Firebase no permitió cargar el historial." : error.message; }
-  finally { rc.busy = false; }
-}
-
 /* ---------- Lista ---------- */
 function rcGo() {
   if (!invCanEdit() || inv.busy || inv.photoBusy || rc.busy) return;
@@ -108,7 +100,7 @@ async function rcRender() {
   if (!rc.active || rc.draft) return;
   shell(`<div class="inv-head"><div><h1>Compras</h1><p id="rc-count"></p></div><div class="seg-headbuttons"><button class="button outline" onclick="rcExcel()">Descargar Excel</button><button class="button" onclick="rcEdit()">Registrar compra</button></div></div>
     <div class="cz-tabs" role="tablist" id="rc-tabs"></div>
-    ${rc.history ? "" : '<div class="inv-panel"><h2>Falta cargar el historial</h2><p>Carga una sola vez las compras de tu Excel (archivo compras-historial.json).</p><label class="button">Cargar historial<input type="file" accept=".json,application/json" hidden onchange="rcImport(this.files[0])"></label><p id="rc-import" role="status"></p></div>'}
+    ${rcTrial() ? '<p class="rc-trial">Las compras de ejemplo y lo que registres este mes son práctica. Desde el 1 de enero de 2027 la lista empieza vacía.</p>' : ""}
     <div class="seg-filters"><div class="seg-row"><input id="rc-search" class="seg-find" aria-label="Buscar en compras" placeholder="Buscar factura, empresa, artículo o cualquier dato" value="${esc(rc.search)}" oninput="rcFilter('search',this.value)"><select id="rc-month" aria-label="Mes" onchange="rcFilter('month',this.value)"></select><label><input type="checkbox" id="rc-due" ${rc.due ? "checked" : ""} onchange="rcFilter('due',this.checked)"> Solo por pagar</label></div></div><div id="rc-list"></div>`);
   rcList();
 }
@@ -176,7 +168,7 @@ function rcLines() {
 }
 function rcAdd() { rcKeep(); rc.draft.lines.push(rcNewLine({ cant: 1 })); rcLines(); rcCell(rc.draft.lines.at(-1).key, "articulo").focus(); }
 function rcDrop(key) { rcKeep(); rc.draft.lines = rc.draft.lines.filter(l => l.key !== key); rcLines(); }
-/* Una línea del Excel conserva sus montos mientras no cambien la cantidad ni el precio. */
+/* Una línea ya registrada conserva sus montos mientras no cambien la cantidad ni el precio. */
 function rcLineAmounts(l) {
   const { old } = rc.draft, qty = rcCell(l.key, "cant").value, price = rcCell(l.key, "precio").value;
   if (old && qty === String(rcGet(old, "CANT")) && price === String(rcGet(old, "P.UNITARIO"))) return old.v.slice(rcAt["SUB TOTAL"], rcAt.TOTAL + 1);
@@ -245,7 +237,7 @@ async function rcSave() {
   error.textContent = "";
   try {
     const book = old ? old.b : document.querySelector("[name=rc-book]:checked").value;
-    // Lo que no se tocó se guarda tal como estaba en la hoja.
+    // Lo que no se tocó se guarda tal como estaba.
     const read = c => {
       const text = rcInput(c).value; if (old && text === String(rcGet(old, c))) return rcGet(old, c);
       if (c !== "IMPORTE TOTAL") return rcDates.has(c) ? text : text.trim().toUpperCase();
@@ -293,7 +285,7 @@ provLoad = async function () { await Promise.all([rcBaseProvLoad(), rcWatch().ca
 const rcBaseProvBuys = provBuys;
 provBuys = function (x) {
   const names = new Set([x.name, ...(x.aka || [])].map(provKey)), known = new Set(x.buys.map(b => provRef(b.f)));
-  const mine = [...rc.edited.values()].filter(r => r.at && (names.has(provKey(rcGet(r, "EMPRESA"))) || (x.ruc && r.ruc === x.ruc)) && !known.has(rcRef(r)))
+  const mine = [...rc.edited.values()].filter(r => !rcSample(r) && !rcHidden(r) && (names.has(provKey(rcGet(r, "EMPRESA"))) || (x.ruc && r.ruc === x.ruc)) && !known.has(rcRef(r)))
     .map(r => ({ d: rcGet(r, "FECHA DE EMISION"), f: rcGet(r, "FACTURA"), a: rcGet(r, "ARTICULO"), q: rcGet(r, "CANT"), p: rcGet(r, "P.UNITARIO"), s: rcOwes(r) ? "Por pagar" : "Pagado", m: rcGet(r, "M.PAGO") }));
   const refs = new Set(mine.map(b => provRef(b.f)));
   return [...rcBaseProvBuys(x).filter(b => b.p || !refs.has(provRef(b.f))), ...mine].sort((a, b) => (b.d || "").localeCompare(a.d || ""));

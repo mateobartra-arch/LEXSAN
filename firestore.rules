@@ -62,7 +62,7 @@ service cloud.firestore {
    allow update: if office(org) && nextVersion() && validSupplier();
    allow delete: if false;
   }
-  // Compras: las 20 columnas de la hoja en v; b es quién compra. El historial se carga una sola vez.
+  // Compras: las 20 columnas de la hoja en v; b es quién compra.
   match /organizations/{org}/purchases/{id} {
    function validPurchase() {
     let p = request.resource.data.payload;
@@ -72,13 +72,6 @@ service cloud.firestore {
    allow create: if office(org) && createVersion() && validPurchase();
    allow update: if office(org) && nextVersion() && validPurchase();
    allow delete: if false;
-  }
-  match /organizations/{org}/purchaseHistory/{id} {
-   allow read: if office(org);
-   allow create: if office(org) && id == 'base' && request.resource.data.keys().hasOnly(['data','createdBy','createdAt'])
-    && request.resource.data.data is bytes && request.resource.data.data.size() <= 900000
-    && request.resource.data.createdBy == request.auth.uid && request.resource.data.createdAt == request.time;
-   allow update, delete: if false;
   }
   match /organizations/{org}/expenses/{id} {
    function validExpense() {

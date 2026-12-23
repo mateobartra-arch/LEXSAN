@@ -171,22 +171,7 @@ export async function createFirebaseAdapter(config) {
       }
     },
     // Seguimiento de servicios. El historial es un solo documento comprimido; lo nuevo y lo editado va en services.
-    // Compras: el historial del Excel es un solo documento comprimido que se carga una vez; lo nuevo y lo editado va aparte.
-    async purchaseHistory() {
-      const snapshot = await getDoc(doc(firestore, prefix + "/purchaseHistory/base"));
-      if (!snapshot.exists()) return null;
-      const stream = new Blob([snapshot.data().data.toUint8Array()]).stream().pipeThrough(new DecompressionStream("gzip"));
-      return new Response(stream).json();
-    },
-    async savePurchaseHistory(history) {
-      const stream = new Blob([JSON.stringify(history)]).stream().pipeThrough(new CompressionStream("gzip"));
-      const data = Bytes.fromUint8Array(new Uint8Array(await new Response(stream).arrayBuffer()));
-      const ref = doc(firestore, prefix + "/purchaseHistory/base");
-      await runTransaction(firestore, async tx => {
-        if ((await tx.get(ref)).exists()) throw Error("El historial ya estaba cargado.");
-        tx.set(ref, { data, createdBy: auth.currentUser.uid, createdAt: serverTimestamp() });
-      });
-    },
+    // Compras: un documento por línea, con control de revisiones.
     watchPurchases(receive, onError) {
       return onSnapshot(collection(firestore, prefix + "/purchases"), snapshot => {
         if (!snapshot.metadata.fromCache) receive(snapshot.docChanges().filter(c => c.type !== "removed").map(c => c.doc.data()));

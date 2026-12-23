@@ -2,6 +2,7 @@
 .rc label.button { display: inline-flex; width: auto; cursor: pointer; }
 .rc .rc-form label.button { font-size: 14px; color: #fff; }
 .rc .rc-form label.button.outline { color: inherit; }
+.rc-trial { margin: 0 0 14px; padding: 10px 14px; border-radius: 10px; background: #fff3ec; font-size: 14px; color: #8a3a14; }
 .rc-attach { display: flex; flex-wrap: wrap; gap: 10px; }
 .rc .seg-row input[type=checkbox], .rc-form input[type=checkbox], .rc-form input[type=radio] { flex: none; width: 18px; height: 18px; min-height: 0; margin: 0; }
 #rc-status { min-height: 1.2em; margin: 10px 0; font-size: 14px; font-weight: 600; color: #526373; }
