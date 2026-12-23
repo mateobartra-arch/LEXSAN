@@ -171,6 +171,42 @@ export async function createFirebaseAdapter(config) {
       }
     },
     // Seguimiento de servicios. El historial es un solo documento comprimido; lo nuevo y lo editado va en services.
+    // Compras: el historial del Excel es un solo documento comprimido que se carga una vez; lo nuevo y lo editado va aparte.
+    async purchaseHistory() {
+      const snapshot = await getDoc(doc(firestore, prefix + "/purchaseHistory/base"));
+      if (!snapshot.exists()) return null;
+      const stream = new Blob([snapshot.data().data.toUint8Array()]).stream().pipeThrough(new DecompressionStream("gzip"));
+      return new Response(stream).json();
+    },
+    async savePurchaseHistory(history) {
+      const stream = new Blob([JSON.stringify(history)]).stream().pipeThrough(new CompressionStream("gzip"));
+      const data = Bytes.fromUint8Array(new Uint8Array(await new Response(stream).arrayBuffer()));
+      const ref = doc(firestore, prefix + "/purchaseHistory/base");
+      await runTransaction(firestore, async tx => {
+        if ((await tx.get(ref)).exists()) throw Error("El historial ya estaba cargado.");
+        tx.set(ref, { data, createdBy: auth.currentUser.uid, createdAt: serverTimestamp() });
+      });
+    },
+    watchPurchases(receive, onError) {
+      return onSnapshot(collection(firestore, prefix + "/purchases"), snapshot => {
+        if (!snapshot.metadata.fromCache) receive(snapshot.docChanges().filter(c => c.type !== "removed").map(c => c.doc.data()));
+      }, onError);
+    },
+    // Todas las líneas de una factura se guardan juntas, o ninguna.
+    async savePurchases(list) {
+      try {
+        await runTransaction(firestore, async tx => {
+          const refs = list.map(({ payload }) => doc(firestore, prefix + "/purchases/" + payload.id));
+          const current = await Promise.all(refs.map(ref => tx.get(ref)));
+          current.forEach((snapshot, i) => { if ((snapshot.exists() ? snapshot.data().revision : 0) !== list[i].revision) throw Error("Otro usuario modificó esta compra. Vuelve a la lista y ábrela de nuevo."); });
+          list.forEach(({ payload, revision }, i) => tx.set(refs[i], { payload, revision: revision + 1, updatedBy: auth.currentUser.uid, updatedAt: serverTimestamp() }));
+        });
+      } catch (error) {
+        if (!error.code) throw error;
+        console.error(error);
+        throw Error(error.code === "permission-denied" ? "Firebase no permitió guardar la compra." : "No se pudo guardar. Revisa la conexión e inténtalo de nuevo.");
+      }
+    },
     async serviceHistory() {
       const snapshot = await getDoc(doc(firestore, prefix + "/serviceHistory/base"));
       if (!snapshot.exists()) return null;
