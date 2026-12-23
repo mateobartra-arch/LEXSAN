@@ -11,10 +11,13 @@ const fs = require('node:fs');
     const row = (id, values, flags = {}) => ({ id, v: C.map(c => values[c] ?? ''), ...flags });
     const records = [
       row('h1', { CUENTA: 'EMPRESA UNO', 'FECHA EMISION': '2026-11-01', EMPRESA: 'EMPRESA UNO SAC', RUC: '20999999991', 'N° FACTURA': 'E001-900', DESCRIPCION: 'MANTENIMIENTO DE RADIADOR', PLACA: 'ABC-123', 'SUBTOTAL SIN IGV': 500, TOTAL: 590, ESTADO: 'P.PAGO', 'ESTADO EQUIPO': 'EN T. L. R.', CANT: '01 01', 'DATOS ADICIONALES': 'Dato original sin tocar' }),
-      row('h2', { CUENTA: 'INGRESO', 'FECHA EMISION': '2026-11-02', EMPRESA: 'EMPRESA UNO SAC', RUC: '20999999991', 'N° FACTURA': 'E001-900', DESCRIPCION: 'RADIADOR', ESTADO: 'CANCELADO' }),
+      row('h2', { CUENTA: 'INGRESO', 'FECHA EMISION': '2026-12-02', EMPRESA: 'EMPRESA UNO SAC', RUC: '20999999991', 'N° FACTURA': 'E001-900', DESCRIPCION: 'RADIADOR', ESTADO: 'CANCELADO' }),
       row('h3', { CUENTA: 'INGRESO', 'FECHA EMISION': '2022-01-02', EMPRESA: 'ANTIGUA SRL', ESTADO: 'P.PAGO', TOTAL: 100 }, { r: 1 }),
       row('h4', { CUENTA: 'INGRESO', 'FECHA EMISION': '2029-09-30', EMPRESA: 'FECHA FUTURA', ESTADO: 'CANCELADO' }, { d: 1 }),
-      ...Array.from({ length: 150 }, (_, i) => row('x' + i, { CUENTA: 'CLIENTES OTROS', 'FECHA EMISION': '2021-01-01', EMPRESA: 'OTRA ' + i, ESTADO: 'CANCELADO' })),
+      ...Array.from({ length: 150 }, (_, i) => row('x' + i, { CUENTA: 'CLIENTES OTROS', 'FECHA EMISION': '2026-12-01', EMPRESA: 'OTRA ' + i, ESTADO: 'CANCELADO' })),
+      // Antes de diciembre de 2026 solo se ve lo pendiente de pago: estos quedan guardados pero ocultos.
+      row('o1', { CUENTA: 'INGRESO', 'FECHA EMISION': '2026-11-20', EMPRESA: 'OCULTA SAC', ESTADO: 'CANCELADO', TOTAL: 50 }),
+      row('o2', { CUENTA: 'INGRESO', 'FECHA EMISION': '', EMPRESA: 'OCULTA SAC', ESTADO: 'S/C' }),
     ];
     await page.route('**/seguimiento-local.json', r => r.fulfill({ json: { records } }));
     await page.goto('http://127.0.0.1:4173');
@@ -63,8 +66,8 @@ const fs = require('node:fs');
     assert.deepEqual(await page.locator('#seg-account option').allInnerTexts(), ['Todas las hojas', 'INGRESO (3)']);
     const period = name => page.locator('#seg-periods').getByRole('button', { name, exact: true }).click();
     await period('2022'); assert.equal(await count(), 1); assert.match(await page.locator('.seg-month').innerText(), /Enero 2022 · 1/i);
-    await period('Un día'); assert.equal(await page.locator('#seg-to').isVisible(), false); await page.locator('#seg-from').fill('2026-11-02'); await page.locator('#seg-from').dispatchEvent('change'); assert.equal(await count(), 1);
-    await period('Rango de fechas'); await page.locator('#seg-from').fill('2026-11-01'); await page.locator('#seg-to').fill('2026-11-30'); await page.locator('#seg-to').dispatchEvent('change'); assert.equal(await count(), 1);
+    await period('Un día'); assert.equal(await page.locator('#seg-to').isVisible(), false); await page.locator('#seg-from').fill('2026-12-02'); await page.locator('#seg-from').dispatchEvent('change'); assert.equal(await count(), 1);
+    await period('Rango de fechas'); await page.locator('#seg-from').fill('2026-12-01'); await page.locator('#seg-to').fill('2026-12-31'); await page.locator('#seg-to').dispatchEvent('change'); assert.equal(await count(), 1);
     await page.getByLabel('Columnas').selectOption('principales'); assert.equal(await page.locator('.seg-table thead th').count(), 13);
     await page.getByLabel('Columnas').selectOption(''); assert.equal(await page.locator('.seg-table thead th').count(), 34);
     await page.getByRole('button', { name: 'Limpiar' }).click(); await page.locator('.seg-table').waitFor(); assert.equal(await count(), 100);
@@ -78,7 +81,7 @@ const fs = require('node:fs');
     assert.deepEqual(await page.evaluate(() => [[26000, '', 2600], [11800, '', 10000], [67795, '', '']].map(([d, t, s]) => segOdd(segNew({ 'PRECIO CON DESCUENTO': d, TOTAL: t, 'SUBTOTAL SIN IGV': s })))), [true, false, true]);
     await page.locator('#seg-groups').getByRole('button', { name: /^Ingresos/ }).click(); assert.match(await tile('Por cobrar').innerText(), /0\.00/);
     await page.locator('#seg-groups').getByRole('button', { name: /^Todas/ }).click();
-    await page.getByRole('button', { name: /^Noviembre 2026/ }).click(); assert.match(await tile('Monto registrado').innerText(), /2 registros/);
+    await page.getByRole('button', { name: /^Noviembre 2026/ }).click(); assert.match(await tile('Monto registrado').innerText(), /1 registros/);
     assert.equal(await page.locator('.board-columns button').count(), 30);
     await page.locator('.board-card', { hasText: 'Quiénes deben más' }).getByRole('button').first().click(); await page.locator('.seg-table').waitFor();
     assert.equal(await count(), 1); assert.match(await cell(0, 'EMPRESA'), /EMPRESA UNO/);
@@ -92,12 +95,39 @@ const fs = require('node:fs');
     await page.getByRole('button', { name: 'EMPRESA UNO SAC' }).click(); await page.getByRole('heading', { name: 'EMPRESA UNO SAC' }).waitFor();
     assert.match(await page.locator('.seg-tile', { hasText: 'Por cobrar' }).innerText(), /590\.00\s+1 registros/);
     assert.match(await page.locator('.seg-tile', { hasText: 'En taller' }).innerText(), /^En taller\s+1/);
-    const [pdfName, pdf] = await download('Estado de cuenta PDF', 'seg-estado.pdf');
-    assert.match(pdfName, /^ESTADO DE CUENTA EMPRESA UNO SAC \d\d-\d\d-\d{4}\.pdf$/); assert.ok(pdf.startsWith('%PDF'));
     // Excel con las 34 columnas: los dos registros de la empresa, aunque uno esté en otra hoja.
     const [bookName, book] = await download('Descargar Excel', 'seg-empresa.xlsx');
     assert.match(bookName, /^Seguimiento LEXSAN EMPRESA UNO SAC \d{4}-\d\d-\d\d\.xlsx$/);
     assert.ok(book.startsWith('PK') && book.includes('<row r="3">') && !book.includes('<row r="4">') && book.includes('Dato original sin tocar') && book.includes('ref="A1:AH3"'));
+    // Lo anterior a diciembre que no está pendiente de pago queda guardado pero no se ve.
+    assert.deepEqual(await page.evaluate(() => [seg.rows.some(x => x.id === 'o1'), seg.all.some(x => x.id === 'o1'), seg.rows.some(x => x.id === 'h3')]), [false, true, true]);
+    // Estado de cuenta para el cliente: pendiente y cancelado, con el importe que paga el cliente (TOTAL) y las cuentas del emisor.
+    await page.evaluate(() => {
+      db.quoteLibrary = { issuers: [{ id: 'sac', name: 'EMISOR PRUEBA SAC', ruc: '20000000001' }], bankAccounts: [
+        { holder: 'TITULAR PRUEBA SAC', bank: 'BCP', currency: 'Soles', account: '215-0000000-0-01', cci: '002-215-000000000001-11', issuer: 'sac' },
+        { holder: 'OTRO EMISOR', bank: 'BBVA', currency: 'Soles', account: '0011-0000-02', cci: '011-000-02', issuer: 'pn' },
+        { holder: 'CUENTA MARCADA', bank: 'BCP', currency: 'Soles', account: '215-9999999-0-99', preselect: true }] };
+      const x = segNew({ CUENTA: 'EMPRESA UNO', 'FECHA EMISION': '2026-12-10', EMPRESA: 'EMPRESA UNO SAC', RUC: '20999999991', 'N° FACTURA': 'E001-950', DESCRIPCION: 'REPARACION DE INTERCOOLER', PLACA: 'XYZ-987', TOTAL: 300, 'PRECIO CON DESCUENTO': 200, ESTADO: 'CANCELADO', 'FECHA PAGO': '2026-12-15' });
+      x.id = 'h5'; seg.edited.set('h5', x); segMerge(); segFocusRender();
+    });
+    const first = await page.evaluate(() => segMonthStart(1));
+    assert.equal(await page.locator('#seg-st-from').inputValue(), first);
+    await page.locator('#seg-st-from').fill('2026-12-01'); await page.locator('#seg-st-from').dispatchEvent('change');
+    const sheet = await page.evaluate(() => { const d = segStatementData(); return { due: d.due.map(r => [r.invoice, r.amount]), paid: d.paid.map(r => [r.invoice, r.amount, r.payDate]), accounts: d.accounts.map(a => a.holder), cols: d.cols.map(c => c[0]), html: segStatementHTML(d, true) }; });
+    assert.deepEqual([sheet.due, sheet.paid, sheet.accounts], [[['E001-900', 590]], [['E001-950', 300, '2026-12-15']], ['TITULAR PRUEBA SAC']]);
+    assert.deepEqual(sheet.cols, ['Fecha', 'Factura', 'Placa', 'Descripción']);
+    assert.match(sheet.html, /Pendiente de pago[\s\S]*S\/ 590\.00[\s\S]*Cancelado 15\/12\/2026[\s\S]*215-0000000-0-01[\s\S]*CCI 002-215-000000000001-11/);
+    assert.doesNotMatch(sheet.html, /200\.00|OTRO EMISOR|CUENTA MARCADA|EMISOR PRUEBA SAC · RUC 20000000002/);
+    const [pngName, png] = await download('Estado de cuenta en imagen', 'seg-estado.png');
+    assert.match(pngName, /^ESTADO DE CUENTA EMPRESA UNO SAC \d\d-\d\d-\d{4}\.png$/); assert.ok(png.startsWith('\x89PNG'));
+    const [xlsxName, xlsx] = await download('Estado de cuenta en Excel', 'seg-estado.xlsx');
+    assert.match(xlsxName, /\.xlsx$/); assert.ok(xlsx.startsWith('PK'));
+    assert.ok(['Estado de cuenta al', 'Pendiente de pago', 'Cancelado 15/12/2026', 'Cta. 215-0000000-0-01', '<v>590</v>', '<v>300</v>'].every(t => xlsx.includes(t)) && !xlsx.includes('<v>200</v>'));
+    const [, statement] = await download('Estado de cuenta en PDF', 'seg-estado.pdf'); assert.ok(statement.startsWith('%PDF'));
+    // Con una fecha posterior al pago, lo cancelado ya no entra; lo pendiente siempre.
+    await page.locator('#seg-st-from').fill('2026-12-20'); await page.locator('#seg-st-from').dispatchEvent('change');
+    assert.deepEqual(await page.evaluate(() => { const d = segStatementData(); return [d.due.length, d.paid.length]; }), [1, 0]);
+    await page.evaluate(() => { seg.edited.delete('h5'); db.quoteLibrary = null; segMerge(); segFocusRender(); });
     await page.getByRole('button', { name: /^ABC-123/ }).click(); await page.getByRole('heading', { name: 'Placa ABC-123' }).waitFor();
     assert.equal(await page.locator('.seg-visit').count(), 1); assert.match(await page.locator('.seg-visit').innerText(), /MANTENIMIENTO DE RADIADOR/);
     await page.getByRole('button', { name: '← Volver' }).click(); await page.locator('.seg-table').waitFor();
@@ -159,7 +189,7 @@ const fs = require('node:fs');
     assert.match(await picks.first().innerText(), /Ya registrada/); await picks.first().click();
     assert.ok(await page.getByRole('heading', { name: 'Ficha de servicio' }).count());
     // Reconoce un registro del Excel por número y fecha, pero no si el RUC es de otra empresa o es de otro año.
-    assert.deepEqual(await page.evaluate(() => { const t = { id: -1, clientId: '20999999991', quote: { number: '77-26', date: '2026-11-01' } }, test = (n, ruc, f) => { const x = segNew({ 'PROFORMA / COTIZACION': n, RUC: ruc, 'FECHA EMISION': f }); seg.rows.push(x); const ok = segMatch(t) === x; seg.rows.pop(); return ok; }; return [test('77', '20999999991', '2026-11-05'), test('77', '', '2026-11-05'), test('77', '20888888888', '2026-11-05'), test('77', '20999999991', '2024-11-05')]; }), [true, true, false, false]);
+    assert.deepEqual(await page.evaluate(() => { const t = { id: -1, clientId: '20999999991', quote: { number: '77-26', date: '2026-11-01' } }, test = (n, ruc, f) => { const x = segNew({ 'PROFORMA / COTIZACION': n, RUC: ruc, 'FECHA EMISION': f }); seg.all.push(x); const ok = segMatch(t) === x; seg.all.pop(); return ok; }; return [test('77', '20999999991', '2026-11-05'), test('77', '', '2026-11-05'), test('77', '20888888888', '2026-11-05'), test('77', '20999999991', '2024-11-05')]; }), [true, true, false, false]);
     await page.getByRole('button', { name: 'Volver', exact: true }).click(); await page.locator('.seg-table').waitFor();
 
     // Celular: la página no se desborda. Un técnico no ve la sección.

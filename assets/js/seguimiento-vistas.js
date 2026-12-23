@@ -104,8 +104,9 @@ function segFocusRender() {
   if (kind === "empresa") {
     const ruc = rows.map(x => segGet(x, "RUC")).find(r => /^\d{11}$/.test(r)) || "", sheets = [...new Set(rows.map(x => segGet(x, "CUENTA")))];
     const plates = new Map(); for (const x of rows) if (segPlate(x)) plates.set(segPlate(x), [segGet(x, "PLACA"), (plates.get(segPlate(x))?.[1] || 0) + 1]);
-    page.innerHTML = `<section class="inv seg seg-focus">${head(name, [ruc && "RUC " + ruc, (sheets.length > 1 ? "Hojas: " : "Hoja: ") + sheets.join(", ")].filter(Boolean).map(esc).join(" · "), due.length ? '<button class="button" onclick="segStatement()">Estado de cuenta PDF</button>' : "")}
+    page.innerHTML = `<section class="inv seg seg-focus">${head(name, [ruc && "RUC " + ruc, (sheets.length > 1 ? "Hojas: " : "Hoja: ") + sheets.join(", ")].filter(Boolean).map(esc).join(" · "), "")}
       <div class="seg-tiles">${segTile("Por cobrar", czMoney(sum(due)), `${boardCount(due.length)} registros`)}${segTile("Cobrado", czMoney(sum(paid)), `${boardCount(paid.length)} registros`)}${segTile("Servicios", boardCount(rows.length), dates.length ? "último: " + czDate(dates.at(-1)) : "sin fecha")}${segTile("En taller", boardCount(shop.length), shop.length ? "el más antiguo: " + segDays(Math.max(...shop.map(x => segAge(x) ?? 0))) : "ninguno")}</div>
+      ${segStatementBar()}
       ${due.length ? `<h2 class="seg-sub">Por cobrar</h2>${segMini(due.sort((a, b) => (segAge(b) ?? -1) - (segAge(a) ?? -1)), ["FECHA EMISION", "N° FACTURA", "PROFORMA / COTIZACION", "O.C. / O.S. / PEDIDO", "PLACA", "DESCRIPCION", "FECHA ENVIO FACTURA", "Días", "Importe"])}` : ""}
       ${shop.length ? `<h2 class="seg-sub">En taller</h2>${segMini(shop, ["FECHA EMISION", "PLACA", "COD", "DESCRIPCION", "ESTADO EQUIPO", "Días"])}` : ""}
       ${plates.size ? `<h2 class="seg-sub">Placas atendidas <small>${boardCount(plates.size)}</small></h2><div class="seg-chips seg-plates">${[...plates].sort((a, b) => b[1][1] - a[1][1]).map(([k, [text, n]]) => `<button onclick="segOpen('placa','${esc(k)}')">${esc(text)} <small>${n}</small></button>`).join("")}</div>` : ""}
@@ -119,27 +120,115 @@ function segFocusRender() {
   }
 }
 
-/* ---------- Estado de cuenta en PDF ---------- */
-async function segStatement() {
+/* ---------- Estado de cuenta para el cliente ---------- */
+/* Lo pendiente de pago y lo cancelado desde una fecha, con las cuentas del emisor. Sale en imagen (para WhatsApp),
+   en Excel (más formal) o en PDF. El importe es el que paga el cliente: TOTAL antes que PRECIO CON DESCUENTO. */
+const segBilled = x => ["TOTAL", "PRECIO", "SUBTOTAL SIN IGV", "PRECIO CON DESCUENTO"].map(c => segGet(x, c)).find(n => typeof n === "number" && n > 0) || 0;
+const segMonthStart = back => { const d = new Date(Date.UTC(+iso().slice(0, 4), +iso().slice(5, 7) - 1 - back, 1)); return d.toISOString().slice(0, 10); };
+function segStatementBar() {
+  seg.focus.from ??= segMonthStart(1);
+  return `<div class="seg-statement"><div><b>Estado de cuenta para enviar</b><small>Lo pendiente de pago y lo cancelado desde la fecha elegida, con las cuentas para el pago.</small></div>
+    <label>Cancelados desde <input type="date" id="seg-st-from" value="${esc(seg.focus.from)}" onchange="seg.focus.from=this.value"></label>
+    <div class="seg-statement-btns"><button class="button" aria-label="Estado de cuenta en imagen" onclick="segStatement('png')">Imagen</button><button class="button outline" aria-label="Estado de cuenta en Excel" onclick="segStatement('xlsx')">Excel</button><button class="button outline" aria-label="Estado de cuenta en PDF" onclick="segStatement('pdf')">PDF</button></div></div>`;
+}
+function segStatementData() {
+  const all = segFocusRows(), name = segFocusName(all), ruc = all.map(x => segGet(x, "RUC")).find(r => /^\d{11}$/.test(r)) || "", from = seg.focus.from || "";
+  const paidOn = x => /^\d{4}-\d\d-\d\d$/.test(segGet(x, "FECHA PAGO")) ? segGet(x, "FECHA PAGO") : "";
+  const rows = all.filter(x => !x.skip && (segIn.due(x) || (segIn.paid(x) && String(paidOn(x) || segGet(x, "FECHA EMISION")) >= from)))
+    .map(x => ({ x, paid: !segIn.due(x), payDate: paidOn(x), amount: segBilled(x), date: /^\d{4}-\d\d-\d\d$/.test(segGet(x, "FECHA EMISION")) ? segGet(x, "FECHA EMISION") : "",
+      invoice: segInvoice(x) ? String(segGet(x, "N° FACTURA")) : "", quote: /^[1-9]\d*(-\d\d)?$/.test(String(segGet(x, "PROFORMA / COTIZACION")).trim()) ? String(segGet(x, "PROFORMA / COTIZACION")).trim() : "",
+      order: String(segGet(x, "O.C. / O.S. / PEDIDO")).trim().replace(/^0$/, ""), plate: segPlate(x) ? String(segGet(x, "PLACA")) : "", text: String(segGet(x, "DESCRIPCION")).trim() }))
+    .sort((a, b) => a.paid - b.paid || a.date.localeCompare(b.date));
+  const sum = list => list.reduce((n, r) => n + r.amount, 0), due = rows.filter(r => !r.paid), paid = rows.filter(r => r.paid);
+  // Las cuentas son las del emisor del cliente (perfil del catálogo privado); sin perfil, las de la S.A.C.
+  const issuerId = db.quoteLibrary?.profiles?.[ruc]?.issuer || "sac", issuer = db.quoteLibrary?.issuers?.find(i => i.id === issuerId);
+  const own = libraryBankAccounts().filter(a => a.issuer === issuerId);
+  const accounts = (own.length ? own.map(bankSnapshot) : defaultBankAccounts(issuerId)).filter(a => a.account);
+  // Solo salen las columnas que tienen algún dato.
+  const cols = [["Fecha", r => r.date ? czDate(r.date) : ""], ["Factura", r => r.invoice], ["Cotización", r => r.quote], ["O.C. / O.S.", r => r.order], ["Placa", r => r.plate], ["Descripción", r => r.text]]
+    .filter(([label, get], i) => i === 0 || label === "Descripción" || rows.some(r => get(r)));
+  return { name, ruc, from, rows, due, paid, dueTotal: sum(due), paidTotal: sum(paid), accounts, issuer, cols };
+}
+const segStatus = r => r.paid ? "Cancelado" + (r.payDate ? " " + czDate(r.payDate) : "") : "Pendiente de pago";
+function segStatementHTML(d, shot) {
+  const n = k => k + (k === 1 ? " servicio" : " servicios"), holders = [...new Set(d.accounts.map(a => a.holder))];
+  return `<div class="sheet seg-sheet ${shot ? "seg-shot" : ""}"><header><img src="${czIcon}" alt=""><div><b>LEXSAN RADIADORES</b><small>${d.issuer ? esc(d.issuer.name + (d.issuer.ruc ? " · RUC " + d.issuer.ruc : "")) : "Especialistas en intercambio térmico · Arequipa"}</small></div><p><b>Estado de cuenta</b>al ${czDate(iso())}</p></header>
+    <div class="seg-sheet-client"><span>Cliente</span><b>${esc(d.name)}</b>${d.ruc ? `<span>RUC ${esc(d.ruc)}</span>` : ""}</div>
+    <div class="seg-sheet-sum"><div class="due"><span>Pendiente de pago</span><b>${czMoney(d.dueTotal)}</b><small>${n(d.due.length)}</small></div><div class="paid"><span>Cancelado${d.from ? " desde el " + czDate(d.from) : ""}</span><b>${czMoney(d.paidTotal)}</b><small>${n(d.paid.length)}</small></div></div>
+    <table><thead><tr>${d.cols.map(([label]) => `<th>${label}</th>`).join("")}<th class="num">Importe</th><th>Estado</th></tr></thead>
+    <tbody>${d.rows.map(r => `<tr>${d.cols.map(([label, get]) => `<td${label === "Descripción" ? ' class="desc"' : ""}>${esc(get(r))}</td>`).join("")}<td class="num">${czMoney(r.amount)}</td><td><span class="seg-st ${r.paid ? "paid" : "due"}">${esc(segStatus(r))}</span></td></tr>`).join("")}</tbody>
+    <tfoot><tr><td colspan="${d.cols.length}">Total pendiente de pago</td><td class="num">${czMoney(d.dueTotal)}</td><td></td></tr></tfoot></table>
+    ${d.accounts.length ? `<div class="seg-sheet-pay"><b>Cuentas para el pago</b>${holders.map(h => `<p><span>Titular: ${esc(h)}</span>${d.accounts.filter(a => a.holder === h).map(a => `<i><b>${esc(a.bank)}</b> ${esc(a.currency)} · Cta. ${esc(a.account)}${a.cci ? " · CCI " + esc(a.cci) : ""}</i>`).join("")}</p>`).join("")}</div>` : ""}
+    <p class="seg-sheet-note">${d.due.length ? "Si ya realizó algún pago, le agradeceremos enviarnos la constancia para actualizar su cuenta." : "Su cuenta está al día. Gracias por su preferencia."}</p></div>`;
+}
+async function segStatement(kind) {
   if (seg.busy) return;
-  const rows = segFocusRows(), name = segFocusName(rows), ruc = rows.map(x => segGet(x, "RUC")).find(r => /^\d{11}$/.test(r)) || "";
-  const due = rows.filter(x => segIn.due(x) && !x.skip).sort((a, b) => String(segGet(a, "FECHA EMISION")).localeCompare(String(segGet(b, "FECHA EMISION"))));
-  const total = due.reduce((n, x) => n + segAmount(x), 0), button = document.querySelector("[onclick='segStatement()']");
-  const host = document.createElement("div"); host.className = "cz-export";
-  host.innerHTML = `<div class="sheet seg-sheet"><header><img src="${czIcon}" alt=""><div><b>LEXSAN RADIADORES</b><small>Especialistas en intercambio térmico · Arequipa</small></div><p><b>Estado de cuenta</b>al ${czDate(iso())}</p></header>
-    <div class="seg-sheet-client"><span>Cliente</span><b>${esc(name)}</b>${ruc ? `<span>RUC ${esc(ruc)}</span>` : ""}</div>
-    <table><thead><tr><th>Fecha</th><th>Factura</th><th>Cotización</th><th>O.C. / O.S.</th><th>Placa</th><th>Descripción</th><th class="num">Importe</th></tr></thead><tbody>${due.map(x => `<tr><td>${esc(segShow(x, "FECHA EMISION"))}</td><td>${esc(segInvoice(x) ? segGet(x, "N° FACTURA") : "")}</td><td>${esc(segGet(x, "PROFORMA / COTIZACION"))}</td><td>${esc(segGet(x, "O.C. / O.S. / PEDIDO"))}</td><td>${esc(segGet(x, "PLACA"))}</td><td>${esc(segGet(x, "DESCRIPCION"))}</td><td class="num">${czMoney(segAmount(x))}</td></tr>`).join("")}</tbody>
-    <tfoot><tr><td colspan="6">Total pendiente (${due.length} ${due.length === 1 ? "servicio" : "servicios"})</td><td class="num">${czMoney(total)}</td></tr></tfoot></table>
-    <p class="seg-sheet-note">Si ya realizó algún pago, le agradeceremos enviarnos la constancia para actualizar su cuenta.</p></div>`;
-  document.body.append(host); seg.busy = true; if (button) { button.disabled = true; button.textContent = "Generando PDF…"; }
+  const d = segStatementData();
+  if (!d.rows.length) return toast("No hay servicios pendientes ni cancelados desde esa fecha.");
+  if (!d.accounts.length) toast("No hay cuentas bancarias en el catálogo: el estado de cuenta sale sin ellas.");
+  const file = ("ESTADO DE CUENTA " + d.name + " " + czDate(iso()).replace(/\//g, "-")).replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim() + "." + kind;
+  if (kind === "xlsx") {
+    pdfDownload(new Blob([segStatementXlsx(d)], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), file);
+    return toast("Excel descargado. Revisa los importes antes de enviarlo.");
+  }
+  const host = document.createElement("div"); host.className = "cz-export"; host.innerHTML = segStatementHTML(d, kind === "png");
+  const buttons = [...document.querySelectorAll(".seg-statement button")];
+  document.body.append(host); seg.busy = true; buttons.forEach(b => { b.disabled = true; });
   try {
     await Promise.all([...host.querySelectorAll("img")].map(img => img.complete ? null : new Promise(r => { img.onload = img.onerror = r; })));
-    const { exportSheets } = await import(new URL("assets/js/pdf-export.js", document.baseURI).href);
-    const file = ("ESTADO DE CUENTA " + name + " " + czDate(iso()).replace(/\//g, "-")).replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim() + ".pdf";
-    pdfDownload(await exportSheets([...host.querySelectorAll(".sheet")], file, { blob: true }), file);
-    toast("PDF descargado. Revisa los importes antes de enviarlo.");
-  } catch (e) { console.error(e); toast("No se pudo crear el PDF."); }
-  finally { host.remove(); seg.busy = false; if (button) { button.disabled = false; button.textContent = "Estado de cuenta PDF"; } }
+    const { exportSheets, exportImage } = await import(new URL("assets/js/pdf-export.js", document.baseURI).href), sheet = host.querySelector(".sheet");
+    pdfDownload(kind === "png" ? await exportImage(sheet) : await exportSheets([sheet], file, { blob: true }), file);
+    toast((kind === "png" ? "Imagen descargada" : "PDF descargado") + ". Revisa los importes antes de enviarlo.");
+  } catch (e) { console.error(e); toast("No se pudo crear el estado de cuenta."); }
+  finally { host.remove(); seg.busy = false; buttons.forEach(b => { b.disabled = false; }); }
+}
+/* Excel del estado de cuenta: membrete, cliente, servicios con su estado, totales y cuentas. */
+function segStatementXlsx(d) {
+  const text = s => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const letter = i => String.fromCharCode(65 + i), day = v => (Date.UTC(+v.slice(0, 4), +v.slice(5, 7) - 1, +v.slice(8, 10)) - Date.UTC(1899, 11, 30)) / 864e5;
+  const cols = [...d.cols.map(([label, get]) => [label, label === "Fecha" ? r => r.date : get]), ["Importe", r => r.amount], ["Estado", segStatus]], last = cols.length - 1;
+  const rows = [], merges = [];
+  // Cada celda es [valor, estilo]; un valor «d:AAAA-MM-DD» es una fecha y un número es un importe.
+  const line = (cells, height) => rows.push({ cells, height });
+  const wide = (value, style, height) => { merges.push(`A${rows.length + 1}:${letter(last)}${rows.length + 1}`); line([[value, style]], height); };
+  wide("LEXSAN RADIADORES", 4, 24);
+  if (d.issuer) wide(d.issuer.name + (d.issuer.ruc ? " · RUC " + d.issuer.ruc : ""), 10);
+  wide("Estado de cuenta al " + czDate(iso()), 11, 20);
+  line([]);
+  line([["Cliente", 10], [d.name, 5]]); if (d.ruc) line([["RUC", 10], [d.ruc, 5]]);
+  line([["Pendiente de pago", 10], [d.dueTotal, 13], [d.due.length + (d.due.length === 1 ? " servicio" : " servicios"), 10]]);
+  line([["Cancelado" + (d.from ? " desde el " + czDate(d.from) : ""), 10], [d.paidTotal, 14], [d.paid.length + (d.paid.length === 1 ? " servicio" : " servicios"), 10]]);
+  line([]);
+  line(cols.map(([label]) => [label, 1]), 20);
+  for (const r of d.rows) line(cols.map(([label, get]) => { const v = get(r); return label === "Fecha" ? [v ? "d:" + v : "", 2] : label === "Importe" ? [v, 3] : label === "Estado" ? [v, r.paid ? 8 : 7] : [v, 6]; }));
+  line(cols.map((_, i) => i === last - 2 ? ["Total pendiente de pago", 12] : i === last - 1 ? [d.dueTotal, 9] : ["", 12]));
+  line(cols.map((_, i) => i === last - 2 ? ["Total cancelado", 12] : i === last - 1 ? [d.paidTotal, 9] : ["", 12]));
+  if (d.accounts.length) {
+    line([]); wide("Cuentas para el pago", 5);
+    for (const a of d.accounts) wide(`${a.bank} · ${a.currency} · Cta. ${a.account}${a.cci ? " · CCI " + a.cci : ""} · Titular: ${a.holder}`, 0);
+  }
+  line([]); wide(d.due.length ? "Si ya realizó algún pago, le agradeceremos enviarnos la constancia para actualizar su cuenta." : "Su cuenta está al día. Gracias por su preferencia.", 10);
+  const cell = ([v, st], r, i) => {
+    const ref = letter(i) + r;
+    if (v === "" || v == null) return st ? `<c r="${ref}" s="${st}"/>` : "";
+    if (typeof v === "number") return `<c r="${ref}" s="${st}"><v>${v}</v></c>`;
+    if (/^d:\d{4}-\d\d-\d\d$/.test(v)) return `<c r="${ref}" s="${st}"><v>${day(v.slice(2))}</v></c>`;
+    return `<c r="${ref}" t="inlineStr" s="${st}"><is><t xml:space="preserve">${text(v)}</t></is></c>`;
+  };
+  const width = ([label]) => ({ Fecha: 12, Factura: 13, "Cotización": 12, "O.C. / O.S.": 14, Placa: 11, "Descripción": 62, Importe: 14, Estado: 22 })[label];
+  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:${letter(last)}${rows.length}"/><sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${cols.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${width(c)}" customWidth="1"/>`).join("")}</cols><sheetData>${rows.map((row, r) => `<row r="${r + 1}"${row.height ? ` ht="${row.height}" customHeight="1"` : ""}>${row.cells.map((c, i) => cell(c, r + 1, i)).join("")}</row>`).join("")}</sheetData><mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join("")}</mergeCells><pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+  const font = (extra = "") => `<font>${extra}<sz val="11"/><name val="Calibri"/></font>`, fill = rgb => `<fill><patternFill patternType="solid"><fgColor rgb="${rgb}"/><bgColor indexed="64"/></patternFill></fill>`;
+  const xf = (num, fnt, fil, bor, align = "") => `<xf numFmtId="${num}" fontId="${fnt}" fillId="${fil}" borderId="${bor}" xfId="0"${num ? ' applyNumberFormat="1"' : ""} applyFont="1" applyFill="1" applyBorder="1"${align ? ` applyAlignment="1"><alignment ${align}/></xf>` : "/>"}`;
+  const top = 'vertical="top" wrapText="1"';
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/><numFmt numFmtId="165" formatCode="&quot;S/ &quot;#,##0.00"/></numFmts>`
+    + `<fonts count="8">${font()}${font("<b/>")}${font('<b/><color rgb="FFFFFFFF"/>')}<font><b/><sz val="16"/><name val="Calibri"/></font>${font('<b/><color rgb="FFC62828"/>')}${font('<b/><color rgb="FF2E7D32"/>')}${font('<color rgb="FF5A6066"/>')}<font><b/><sz val="13"/><color rgb="FFC93800"/><name val="Calibri"/></font></fonts>`
+    + `<fills count="6"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${fill("FF1B1D1F")}${fill("FFFDECEA")}${fill("FFE8F5E9")}${fill("FFF3F4F6")}</fills>`
+    + '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFC9CED2"/></left><right style="thin"><color rgb="FFC9CED2"/></right><top style="thin"><color rgb="FFC9CED2"/></top><bottom style="thin"><color rgb="FFC9CED2"/></bottom><diagonal/></border></borders>'
+    + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+    // 0 normal · 1 encabezado · 2 fecha · 3 importe · 4 título · 5 negrita · 6 texto · 7 pendiente · 8 cancelado · 9 total · 10 gris · 11 subtítulo · 12 etiqueta de total · 13 importe pendiente · 14 importe cancelado
+    + `<cellXfs count="15">${xf(0, 0, 0, 0)}${xf(0, 2, 2, 1, 'vertical="center" wrapText="1"')}${xf(164, 0, 0, 1, top)}${xf(165, 0, 0, 1, top)}${xf(0, 3, 0, 0)}${xf(0, 1, 0, 0)}${xf(0, 0, 0, 1, top)}${xf(0, 4, 3, 1, top)}${xf(0, 5, 4, 1, top)}${xf(165, 1, 5, 1)}${xf(0, 6, 0, 0)}${xf(0, 7, 0, 0)}${xf(0, 1, 5, 1, 'horizontal="right"')}${xf(165, 4, 0, 0, 'horizontal="left"')}${xf(165, 5, 0, 0, 'horizontal="left"')}</cellXfs>`
+    + '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  return segBook(sheet, styles, "Estado de cuenta");
 }
 
 /* ---------- Excel ---------- */
@@ -165,12 +254,16 @@ function segXlsx(rows) {
   };
   const last = letter(segColumns.length - 1) + (rows.length + 1), width = c => segLong.has(c) ? 45 : c === "EMPRESA" ? 34 : segDates.has(c) ? 13 : segAmounts.has(c) ? 14 : Math.max(10, Math.min(24, c.length + 3));
   const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:${last}"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${segColumns.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${width(c)}" customWidth="1"/>`).join("")}</cols><sheetData>${[segColumns, ...rows.map(x => x.v)].map((v, r) => `<row r="${r + 1}">${segColumns.map((_, i) => cell(v[i], r + 1, i)).join("")}</row>`).join("")}</sheetData><autoFilter ref="A1:${last}"/></worksheet>`;
+  return segBook(sheet, '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFDE7DA"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>', "Seguimiento", `<definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">Seguimiento!$A$1:$${letter(segColumns.length - 1)}$${rows.length + 1}</definedName></definedNames>`);
+}
+/* Arma el .xlsx de una sola hoja. */
+function segBook(sheet, styles, name, defined = "") {
   const files = {
     "[Content_Types].xml": '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>',
     "_rels/.rels": '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
-    "xl/workbook.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Seguimiento" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">Seguimiento!$A$1:$${letter(segColumns.length - 1)}$${rows.length + 1}</definedName></definedNames></workbook>`,
+    "xl/workbook.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${name}" sheetId="1" r:id="rId1"/></sheets>${defined}</workbook>`,
     "xl/_rels/workbook.xml.rels": '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
-    "xl/styles.xml": '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFDE7DA"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
+    "xl/styles.xml": styles,
     "xl/worksheets/sheet1.xml": sheet,
   };
   return segZip(Object.entries(files).map(([name, body]) => [new TextEncoder().encode(name), new TextEncoder().encode(body)]));
