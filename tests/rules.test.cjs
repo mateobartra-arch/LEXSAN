@@ -127,3 +127,20 @@ test("inventory photos: office creates small images, members read, nobody change
   await assertFails(setDoc(at("admin", "a"), photo("admin", 1000)));
   await assertFails(deleteDoc(at("admin", "a")));
 });
+test("suppliers: only the office reads and writes, with revisions", async () => {
+  const at = (uid) => doc(env.authenticatedContext(uid).firestore(), "organizations/lexsan/suppliers/gases");
+  const record = (uid, revision, extra = {}) => ({
+    payload: { id: "gases", name: "GASES", category: "Soldadura y gases", buys: [{ d: "2026-11-02", a: "ARGON", q: 1, p: 37 }], ...extra },
+    revision, updatedBy: uid, updatedAt: serverTimestamp(),
+  });
+  await assertFails(setDoc(at("tech"), record("tech", 1)));
+  await assertFails(setDoc(at("outsider"), record("outsider", 1)));
+  await assertFails(setDoc(at("admin"), record("admin", 1, { extra: true })));
+  await assertFails(setDoc(at("admin"), record("admin", 1, { name: "" })));
+  await assertSucceeds(setDoc(at("admin"), record("admin", 1)));
+  await assertFails(setDoc(at("admin"), record("admin", 1)));
+  await assertSucceeds(setDoc(at("admin"), record("admin", 2, { ruc: "20123456789" })));
+  await assertSucceeds(getDoc(at("admin")));
+  await assertFails(getDoc(at("tech")));
+  await assertFails(deleteDoc(at("admin")));
+});

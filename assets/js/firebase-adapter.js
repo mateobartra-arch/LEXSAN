@@ -149,6 +149,27 @@ export async function createFirebaseAdapter(config) {
       if (!snapshot.exists()) throw Error("Foto no disponible.");
       return new Blob([snapshot.data().image.toUint8Array()], { type: "image/jpeg" });
     },
+    // Proveedores: un documento por proveedor, con control de revisiones.
+    watchSuppliers(receive, onError) {
+      return onSnapshot(collection(firestore, prefix + "/suppliers"), snapshot => {
+        if (!snapshot.metadata.fromCache) receive(snapshot.docChanges().filter(c => c.type !== "removed").map(c => c.doc.data()));
+      }, onError);
+    },
+    async saveSupplier(payload, revision) {
+      const ref = doc(firestore, prefix + "/suppliers/" + payload.id);
+      try {
+        return await runTransaction(firestore, async tx => {
+          const current = await tx.get(ref);
+          if ((current.exists() ? current.data().revision : 0) !== revision) throw Error("Otro usuario modificó este proveedor. Vuelve a la lista y ábrelo de nuevo.");
+          tx.set(ref, { payload, revision: revision + 1, updatedBy: auth.currentUser.uid, updatedAt: serverTimestamp() });
+          return revision + 1;
+        });
+      } catch (error) {
+        if (!error.code) throw error;
+        console.error(error);
+        throw Error(error.code === "permission-denied" ? "Firebase no permitió guardar el proveedor." : "No se pudo guardar. Revisa la conexión e inténtalo de nuevo.");
+      }
+    },
     // Seguimiento de servicios. El historial es un solo documento comprimido; lo nuevo y lo editado va en services.
     async serviceHistory() {
       const snapshot = await getDoc(doc(firestore, prefix + "/serviceHistory/base"));
