@@ -238,13 +238,12 @@ function segStatementHTML(d, shot) {
   const cls = key => segStMoney.has(key) ? "num" : key === "text" ? "desc" : key === "plate" ? "plate" : key === "state" ? "state" : key === "n" ? "n" : "";
   const td = (r, key) => segStJoined.has(key) && !r.span ? "" : `<td class="${cls(key)}${key === "state" ? (r.state === segStStates[1] ? " paid" : " due") : ""}"${segStJoined.has(key) && r.span > 1 ? ` rowspan="${r.span}"` : ""}>${esc(segStCell(r, key))}</td>`;
   const stamp = "ACTUALIZADO . FECHA " + czDate(iso()).replace(/\//g, "-");
-  return `<div class="sheet seg-sheet ${shot ? "seg-shot" : ""}"><header><img src="${czIcon}" alt="LEXSAN"><div><b>LEXSAN RADIADORES</b><small>${d.issuer ? esc(d.issuer.name + (d.issuer.ruc ? " · RUC " + d.issuer.ruc : "")) : "Especialistas en intercambio térmico · Arequipa"}</small></div><p><b>Estado de cuenta</b>${stamp}</p></header>
+  return `<div class="sheet seg-sheet ${shot ? "seg-shot" : ""}"><header class="seg-st-head"><img src="${czIcon}" alt="LEXSAN"><div><b>ESTADO DE CUENTA</b><small>${stamp}</small></div></header>
     <h2 class="seg-sheet-title">${esc(segStTitle(d))}</h2>
     <table><thead><tr>${d.cols.map(([label, key]) => `<th${segStMoney.has(key) ? ' class="num"' : ""}>${label}</th>`).join("")}</tr></thead>
     <tbody>${d.rows.map(r => `<tr>${d.cols.map(([, key]) => td(r, key)).join("")}</tr>`).join("")}</tbody>
     <tfoot><tr><td colspan="${first}">TOTAL</td>${d.cols.slice(first).map(([, key]) => segStMoney.has(key) ? `<td class="num">${czMoney(d.sums[key])}</td>` : "<td></td>").join("")}</tr>
     <tr class="due"><td colspan="${at}">PENDIENTE DE PAGO</td><td class="num">${czMoney(d.dueTotal)}</td>${d.cols.slice(at + 1).map(() => "<td></td>").join("")}</tr></tfoot></table>
-    <p class="seg-sheet-updated">${stamp}</p>
     ${d.accounts.length ? `<div class="seg-sheet-pay"><b>Cuentas para el pago</b>${holders.map(h => `<p><span>Titular: ${esc(h)}</span>${d.accounts.filter(a => a.holder === h).map(a => `<i>${segStAccount(a, true)}</i>`).join("")}</p>`).join("")}</div>` : ""}
     <p class="seg-sheet-note">${d.dueTotal ? "Si ya realizó algún pago, le agradeceremos enviarnos la constancia para actualizar su cuenta." : "Su cuenta está al día. Gracias por su preferencia."}</p></div>`;
 }
@@ -285,10 +284,10 @@ function segStatementXlsx(d, logo) {
   // Cada celda es [valor, estilo]; «d:AAAA-MM-DD» es fecha, un número es importe y «f:…» una fórmula con su valor.
   const line = (cells, height) => rows.push({ cells, height });
   const wide = (value, style, height, from = 0, to = last - 1) => { merges.push(`${letter(from)}${rows.length + 1}:${letter(to)}${rows.length + 1}`); const cells = []; cells[from] = [value, style]; for (let i = from + 1; i <= to; i++) cells[i] = ["", style]; line(cells, height); };
-  wide("LEXSAN RADIADORES", 4, 26, 2);
-  wide(d.issuer ? d.issuer.name + (d.issuer.ruc ? " · RUC " + d.issuer.ruc : "") : "Especialistas en intercambio térmico · Arequipa", 10, 16, 2);
-  wide("ESTADO DE CUENTA", 11, 20, 2);
-  line([]);
+  // Encabezado (pedido del 23/12/2026): logo, ESTADO DE CUENTA y la fecha; debajo, la empresa y su RUC.
+  wide("ESTADO DE CUENTA", 4, 30, 2);
+  wide("ACTUALIZADO . FECHA " + czDate(iso()).replace(/\//g, "-"), 5, 18, 2);
+  line([], 14);
   wide(segStTitle(d), 15, 22);
   line(d.cols.map(([label]) => [label, 1]), 30);
   const start = rows.length + 1, A = letter(col("amount")), B = col("bonus") >= 0 ? letter(col("bonus")) : "";
@@ -305,8 +304,6 @@ function segStatementXlsx(d, logo) {
   merges.push(`A${rows.length + 1}:${letter(first - 1)}${rows.length + 1}`); line(total, 18);
   const due = d.cols.map((_, i) => i === T ? [`f:SUMIF(${S}${start}:${S}${end},&quot;${segStStates[0]}&quot;,${letter(T)}${start}:${letter(T)}${end})|${d.dueTotal}`, 9] : [i === 0 ? "PENDIENTE DE PAGO" : "", 19]);
   merges.push(`A${rows.length + 1}:${letter(T - 1)}${rows.length + 1}`); line(due, 18);
-  line([]);
-  line([["", 0], ["", 0], ["", 0], ["ACTUALIZADO . FECHA " + czDate(iso()).replace(/\//g, "-"), 5]]);
   if (d.accounts.length) {
     line([]); wide("Cuentas para el pago", 5);
     for (const a of d.accounts) wide(`${segStAccount(a)} · Titular: ${a.holder}`, 0);

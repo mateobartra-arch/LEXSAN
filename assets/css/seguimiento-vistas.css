@@ -196,3 +196,7 @@
 .seg-st-accounts label { display: flex; align-items: center; gap: 8px; color: #1b1d1f; }
 .seg-st-accounts input { width: 18px; height: 18px; flex: none; }
 .seg-st-accounts small { color: #5a6066; }
+/* Encabezado del estado de cuenta: logo, ESTADO DE CUENTA y fecha; debajo, empresa y RUC (23/12/2026). */
+.seg-sheet header.seg-st-head { gap: 18px; }
+.seg-sheet header.seg-st-head div b { font-size: 26px; letter-spacing: .5px; color: #1b1d1f; }
+.seg-sheet header.seg-st-head small { display: block; margin-top: 4px; font-size: 13px; font-weight: 700; color: #37495a; }

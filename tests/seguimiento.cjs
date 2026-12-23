@@ -123,8 +123,8 @@ const fs = require('node:fs');
     assert.deepEqual(sheet.cols, ['N°', 'FECHA', 'COTIZACION', 'COD', 'FACTURA', 'PLACA', 'DESCRIPCION DEL SERVICIO', 'IMPORTE', 'BONIFICACION', 'TOTAL A PAGAR', 'ESTADO']);
     assert.deepEqual(sheet.rows, [[1, 'E001-900', 590, '', 590, 'PENDIENTE DE PAGO', 2], [2, 'E001-900', 100, '', 100, 'PENDIENTE DE PAGO', 0], [3, 'E001-950', 300, 100, 200, 'CANCELADO', 1]]);
     assert.deepEqual([sheet.due, sheet.sums, sheet.accounts], [690, { amount: 990, bonus: 100, total: 890 }, ['TITULAR PRUEBA SAC', 'LEXSAN PRUEBA S.A.C.']]);
-    assert.match(sheet.html, /lexsan-r\.png[\s\S]*EMPRESA UNO SAC - 20999999991[\s\S]*rowspan="2">E001-900[\s\S]*MANTENIMIENTO DE INTERCOOLER[\s\S]*CANCELADO[\s\S]*TOTAL[\s\S]*PENDIENTE DE PAGO<\/td><td class="num">S\/ 690\.00[\s\S]*ACTUALIZADO \. FECHA[\s\S]*215-0000000-0-01[\s\S]*Cta\. de detracciones 00-000-000000/);
-    assert.doesNotMatch(sheet.html, /OTRO EMISOR|CUENTA MARCADA|SANDRA PRUEBA|Cancelado desde|FECHA PAGO/);
+    assert.match(sheet.html, /lexsan-r\.png[\s\S]*ESTADO DE CUENTA[\s\S]*ACTUALIZADO \. FECHA \d\d-\d\d-\d{4}[\s\S]*EMPRESA UNO SAC - 20999999991[\s\S]*rowspan="2">E001-900[\s\S]*MANTENIMIENTO DE INTERCOOLER[\s\S]*CANCELADO[\s\S]*TOTAL[\s\S]*PENDIENTE DE PAGO<\/td><td class="num">S\/ 690\.00[\s\S]*215-0000000-0-01[\s\S]*Cta\. de detracciones 00-000-000000/);
+    assert.doesNotMatch(sheet.html, /LEXSAN RADIADORES<|EMISOR PRUEBA SAC|OTRO EMISOR|CUENTA MARCADA|SANDRA PRUEBA|Cancelado desde|FECHA PAGO/);
     // La tabla editable: corregir una celda, agregar y quitar filas cambia el documento, no el registro.
     assert.equal(await page.locator('#seg-st-edit tbody tr').count(), 3);
     await page.getByLabel('Importe 2').fill('120'); await page.getByLabel('Importe 2').dispatchEvent('change');
@@ -149,7 +149,7 @@ const fs = require('node:fs');
     assert.match(pngName, /^ESTADO DE CUENTA EMPRESA UNO SAC \d\d-\d\d-\d{4}\.png$/); assert.ok(png.startsWith('\x89PNG'));
     const [xlsxName, xlsx] = await download('Estado de cuenta en Excel', 'seg-estado.xlsx');
     assert.match(xlsxName, /\.xlsx$/); assert.ok(xlsx.startsWith('PK'));
-    assert.ok(['EMPRESA UNO SAC - 20999999991', 'DESCRIPCION DEL SERVICIO', 'TOTAL A PAGAR', 'BONIFICACION', 'PENDIENTE DE PAGO', 'ACTUALIZADO . FECHA', 'Cta. 215-0000000-0-01', '<v>590</v>', '<v>120</v>', 'H7-I7', 'SUM(J7:J9)', 'SUMIF(K7:K9', 'E7:E8', 'K7:K8', 'xl/media/logo.png', 'drawing1.xml'].every(t => xlsx.includes(t)));
+    assert.ok(['EMPRESA UNO SAC - 20999999991', 'DESCRIPCION DEL SERVICIO', 'TOTAL A PAGAR', 'BONIFICACION', 'PENDIENTE DE PAGO', 'ACTUALIZADO . FECHA', 'Cta. 215-0000000-0-01', '<v>590</v>', '<v>120</v>', 'H6-I6', 'SUM(J6:J8)', 'SUMIF(K6:K8', 'E6:E7', 'K6:K7', 'xl/media/logo.png', 'drawing1.xml'].every(t => xlsx.includes(t)));
     const [, statement] = await download('Estado de cuenta en PDF', 'seg-estado.pdf'); assert.ok(statement.startsWith('%PDF'));
     // PLACA y BONIFICACION son opcionales: al desmarcarlas salen del documento y del Excel, y se recuerda.
     await page.locator('#seg-st-plate').uncheck(); await page.locator('#seg-st-bonus').uncheck();
