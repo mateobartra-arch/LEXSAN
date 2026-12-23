@@ -105,16 +105,16 @@ async function compraCanvas(file) {
   bitmap.close(); return canvas;
 }
 /* Imagen reducida del comprobante para guardarla junto al movimiento (las reglas aceptan hasta 400 KB). */
-async function compraShrink(canvas) {
-  const copy = document.createElement("canvas"), scale = Math.min(1, 1400 / Math.max(canvas.width, canvas.height));
+async function compraShrink(canvas, side = 1400, limit = 150000) {
+  const copy = document.createElement("canvas"), scale = Math.min(1, side / Math.max(canvas.width, canvas.height));
   copy.width = Math.round(canvas.width * scale); copy.height = Math.round(canvas.height * scale);
   copy.getContext("2d").drawImage(canvas, 0, 0, copy.width, copy.height);
   let blob;
   for (const quality of [.75, .6, .45, .3]) {
     blob = await new Promise(resolve => copy.toBlob(resolve, "image/jpeg", quality));
-    if (!blob || blob.size <= 150000) break;
+    if (!blob || blob.size <= limit) break;
   }
-  if (!blob || blob.size > 400000) throw Error("No se pudo preparar la imagen del comprobante.");
+  if (!blob || blob.size > Math.max(400000, limit)) throw Error("No se pudo preparar la imagen del comprobante.");
   return blob;
 }
 /* Busca el QR probando varios tamaños. jsQR se carga solo cuando hace falta. */
@@ -147,17 +147,23 @@ function compraQR(text) {
 /* ---------- Lectura de productos con IA ---------- */
 // Dirección del intermediario (worker/LEEME.md). Vacío = lector apagado; el QR y lo manual siguen funcionando.
 const compraIAProd = "https://lexsan-ia.mateobartra.workers.dev";
-async function compraIA(set, estado) {
+/* Devuelve los datos leídos, o null si el lector está apagado. También lo usa la sección Compras. */
+async function compraLeerIA(blob) {
   const url = window.lexsanIA || compraIAProd;
-  const token = url && compra.file ? (window.lexsanIA ? "prueba" : await (LexStore.mode !== "local" && LexStore.adapter?.idToken?.())) : "";
-  if (!url || !token) return;
+  const token = url && blob ? (window.lexsanIA ? "prueba" : await (LexStore.mode !== "local" && LexStore.adapter?.idToken?.())) : "";
+  if (!url || !token) return null;
+  const imagen = await new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = bad; r.readAsDataURL(blob); });
+  const r = await fetch(url, { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify({ imagen }) });
+  const datos = await r.json().catch(() => ({}));
+  if (!r.ok) throw Error(datos.error || "El lector no respondió.");
+  return datos;
+}
+async function compraIA(set, estado) {
   const antes = estado.textContent;
   estado.textContent = "Leyendo los productos con IA…";
   try {
-    const imagen = await new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = bad; r.readAsDataURL(compra.file); });
-    const r = await fetch(url, { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify({ imagen }) });
-    const datos = await r.json().catch(() => ({}));
-    if (!r.ok) throw Error(datos.error || "El lector no respondió.");
+    const datos = await compraLeerIA(compra.file);
+    if (!datos) { estado.textContent = antes; return; }
     if (!compra.active) return;
     set("compra-proveedor", datos.proveedor); set("compra-ruc", datos.ruc); set("compra-numero", datos.numero);
     set("compra-emision", datos.fecha); set("compra-guia", datos.guia);

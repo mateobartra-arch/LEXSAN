@@ -54,6 +54,16 @@ Cuarta sección, solo para gerencia y administración, pedida por el usuario a p
 - La lista inicial (`proveedores.json`) es privada y nunca va en el repositorio. Con la sección vacía aparece «Cargar lista»; después ese botón ya no sale.
 - Publicar exige desplegar `firestore:rules`, luego hosting, y recién ahí cargar la lista.
 
+### Compras (23/12/2026)
+
+Quinta sección, solo para gerencia y administración: reemplaza las hojas «COMPRAS ALEX» y «COMPRAS-LEXSAN». Mateo pidió llevarlas **tal cual, sin modificar nada**: dos pestañas según el RUC que compra (Alex Neyra y LEXSAN) y las mismas 20 columnas, con su nombre y orden («1.18» es la base sin IGV; la última de pago se llama NO.OPE en la hoja de LEXSAN). `assets/js/registro-compras.js`, `assets/css/registro-compras.css`; prueba: `node tests/registro-compras.cjs`.
+
+- Cada línea es `{ id, b, v: [20 valores] }`. El historial del Excel es un solo documento comprimido (`purchaseHistory/base`) que se carga una vez con «Cargar historial» y no se modifica; lo nuevo y lo editado va en `purchases/` y lo reemplaza por id. No forma parte de `db` ni del respaldo JSON. El archivo `compras-historial.json` es privado.
+- El precio unitario lleva IGV, como en la hoja; el importe de la factura va solo en su primera línea.
+- Lectura de la factura: el QR de SUNAT manda sobre la IA. El RUC del cliente propone la pestaña (RUC 20 de LEXSAN, o RUC 10 para Alex). Si los importes impresos no traen IGV se convierten, y si las líneas no suman el total impreso, avisa. Usa el mismo Worker que Inventario, con los campos `comprador`, `total`, `cantidadExacta`, `precio` e `importe`.
+- No mueve existencias: las entradas siguen en «Registrar compra» de Inventario. Proveedores sí muestra lo registrado aquí, con su precio.
+- Publicar exige desplegar `firestore:rules`, luego el Worker (`npx wrangler deploy` en `worker/`) y hosting, y recién ahí cargar el historial.
+
 - HTML, CSS y JavaScript sin framework. Scripts clásicos con funciones globales y manejadores `onclick` en línea; no es una SPA con módulos.
 - Firebase 12: Authentication (correo y contraseña), Firestore y Storage. Proyecto `lexsan-portal`.
 - esbuild empaqueta solo `firebase-adapter.js` y `client-file-reader.js`; el resto se copia tal cual a `dist/`.

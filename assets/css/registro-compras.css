@@ -1,0 +1,31 @@
+/* Compras: la tabla usa los estilos de Seguimiento; aquí van la ficha y sus líneas. */
+.rc label.button { display: inline-flex; width: auto; cursor: pointer; }
+.rc .rc-form label.button { font-size: 14px; color: #fff; }
+.rc .rc-form label.button.outline { color: inherit; }
+.rc-attach { display: flex; flex-wrap: wrap; gap: 10px; }
+.rc .seg-row input[type=checkbox], .rc-form input[type=checkbox], .rc-form input[type=radio] { flex: none; width: 18px; height: 18px; min-height: 0; margin: 0; }
+#rc-status { min-height: 1.2em; margin: 10px 0; font-size: 14px; font-weight: 600; color: #526373; }
+#rc-doc img { max-width: 320px; max-height: 240px; margin-bottom: 12px; border: 1px solid #d9e0e7; border-radius: 10px; cursor: zoom-in; }
+.rc-book { display: flex; flex-wrap: wrap; gap: 10px 22px; margin: 0 0 16px; padding: 12px 14px; border: 1px solid #e2e8ee; border-radius: 12px; }
+.rc-book legend { padding: 0 6px; font-size: 12px; font-weight: 600; color: #526373; }
+.rc .rc-form .rc-book label, .rc .rc-form .rc-all { display: flex; align-items: center; gap: 8px; font-size: 14.5px; color: #182b3c; }
+.rc-all { margin: 14px 0; }
+.rc-lines { overflow-x: auto; margin: 6px 0 12px; border: 1px solid #e2e8ee; border-radius: 12px; }
+.rc-lines table { width: 100%; min-width: 860px; border-collapse: collapse; font-size: 13.5px; }
+.rc-lines th { padding: 9px 8px; background: #f4f6f8; text-align: left; font-size: 11.5px; color: #526373; white-space: nowrap; }
+.rc-lines td { padding: 6px 8px; border-top: 1px solid #edf0f4; }
+.rc-lines td input { width: 100%; min-width: 76px; }
+.rc-lines td:nth-child(2) { width: 42%; }
+.rc-lines .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#rc-sum { min-height: 1.2em; font-size: 14px; }
+@media (max-width: 760px) {
+  .rc-lines { overflow: visible; border: 0; }
+  .rc-lines table { min-width: 0; }
+  .rc-lines table, .rc-lines tbody { display: block; }
+  .rc-lines thead { display: none; }
+  .rc-lines tr { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin-bottom: 10px; padding: 14px 12px; border: 1px solid #e2e8ee; border-radius: 12px; }
+  .rc-lines td { padding: 0; border: 0; }
+  .rc-lines td[data-label]::before { content: attr(data-label); display: block; font-size: 11.5px; font-weight: 600; color: #526373; }
+  .rc-lines td:nth-child(2) { grid-column: 1 / -1; grid-row: 1; width: auto; }
+  .rc-lines .num { text-align: left; }
+}
