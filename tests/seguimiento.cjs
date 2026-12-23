@@ -113,16 +113,17 @@ const fs = require('node:fs');
     const first = await page.evaluate(() => segMonthStart(1));
     assert.equal(await page.locator('#seg-st-from').inputValue(), first);
     await page.locator('#seg-st-from').fill('2026-12-01'); await page.locator('#seg-st-from').dispatchEvent('change');
-    const sheet = await page.evaluate(() => { const d = segStatementData(); return { due: d.due.map(r => [r.invoice, r.amount]), paid: d.paid.map(r => [r.invoice, r.amount, r.payDate]), accounts: d.accounts.map(a => a.holder), cols: d.cols.map(c => c[0]), html: segStatementHTML(d, true) }; });
-    assert.deepEqual([sheet.due, sheet.paid, sheet.accounts], [[['E001-900', 590]], [['E001-950', 300, '2026-12-15']], ['TITULAR PRUEBA SAC']]);
-    assert.deepEqual(sheet.cols, ['Fecha', 'Factura', 'Placa', 'Descripción']);
-    assert.match(sheet.html, /Pendiente de pago[\s\S]*S\/ 590\.00[\s\S]*Cancelado 15\/12\/2026[\s\S]*215-0000000-0-01[\s\S]*CCI 002-215-000000000001-11/);
-    assert.doesNotMatch(sheet.html, /200\.00|OTRO EMISOR|CUENTA MARCADA|EMISOR PRUEBA SAC · RUC 20000000002/);
+    // Estado de cuenta con las columnas del Excel de cobro de LEXSAN (23/12/2026): neto, precio con descuento y BNFN.
+    const sheet = await page.evaluate(() => { const d = segStatementData(); return { due: d.due.map(r => [r.invoice, r.net, r.disc, r.bnfn]), paid: d.paid.map(r => [r.invoice, r.net, r.disc, r.bnfn, r.payDate]), accounts: d.accounts.map(a => a.holder), cols: d.cols.map(c => c[0]), html: segStatementHTML(d, true) }; });
+    assert.deepEqual([sheet.due, sheet.paid, sheet.accounts], [[['E001-900', 590, '', '']], [['E001-950', 300, 200, 100, '2026-12-15']], ['TITULAR PRUEBA SAC']]);
+    assert.deepEqual(sheet.cols, ['FECHA DE LLEGADA', 'Nro FACTURA', 'COTZ', 'U', 'DESCRIPCION', 'COD', 'PL', 'RECEPCION', 'NETO A PAGAR', 'PRECIO DSTO', 'BNFN', 'RECOMENDACION']);
+    assert.match(sheet.html, /lexsan-r\.png[\s\S]*EMPRESA UNO SAC - 20999999991[\s\S]*Pendiente de pago[\s\S]*S\/ 590\.00[\s\S]*TOTAL[\s\S]*Cancelado[\s\S]*15\/12\/2026[\s\S]*ACTUALIZADO \. FECHA[\s\S]*215-0000000-0-01[\s\S]*CCI 002-215-000000000001-11/);
+    assert.doesNotMatch(sheet.html, /OTRO EMISOR|CUENTA MARCADA|EMISOR PRUEBA SAC · RUC 20000000002/);
     const [pngName, png] = await download('Estado de cuenta en imagen', 'seg-estado.png');
     assert.match(pngName, /^ESTADO DE CUENTA EMPRESA UNO SAC \d\d-\d\d-\d{4}\.png$/); assert.ok(png.startsWith('\x89PNG'));
     const [xlsxName, xlsx] = await download('Estado de cuenta en Excel', 'seg-estado.xlsx');
     assert.match(xlsxName, /\.xlsx$/); assert.ok(xlsx.startsWith('PK'));
-    assert.ok(['Estado de cuenta al', 'Pendiente de pago', 'Cancelado 15/12/2026', 'Cta. 215-0000000-0-01', '<v>590</v>', '<v>300</v>'].every(t => xlsx.includes(t)) && !xlsx.includes('<v>200</v>'));
+    assert.ok(['EMPRESA UNO SAC - 20999999991', 'FECHA DE LLEGADA', 'NETO A PAGAR', 'PRECIO DSTO', 'BNFN', 'PENDIENTE DE PAGO', 'CANCELADO DESDE', 'ACTUALIZADO . FECHA', 'Cta. 215-0000000-0-01', '<v>590</v>', '<v>300</v>', '<v>200</v>', 'SUM(I', 'xl/media/logo.png', 'drawing1.xml'].every(t => xlsx.includes(t)));
     const [, statement] = await download('Estado de cuenta en PDF', 'seg-estado.pdf'); assert.ok(statement.startsWith('%PDF'));
     // Con una fecha posterior al pago, lo cancelado ya no entra; lo pendiente siempre.
     await page.locator('#seg-st-from').fill('2026-12-20'); await page.locator('#seg-st-from').dispatchEvent('change');

@@ -10,12 +10,14 @@ function blank(ctx, width, height) {
   return true;
 }
 export async function exportSheets(sheets, filename, options = {}) {
-  const pdf = new jsPDF({ unit: "mm", format: "a4", compress: true });
+  // «landscape»: A4 echada, para tablas anchas como el estado de cuenta.
+  const [w, h] = options.landscape ? [297, 210] : [210, 297];
+  const pdf = new jsPDF({ unit: "mm", format: "a4", orientation: options.landscape ? "l" : "p", compress: true });
   let first = true;
   for (const sheet of sheets) {
     const canvas = await html2canvas(sheet, { scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false });
     // Una hoja más larga que A4 se reparte en varias páginas.
-    const pageHeight = Math.round(canvas.width * 297 / 210);
+    const pageHeight = Math.round(canvas.width * h / w);
     for (let top = 0; top === 0 || top < canvas.height - 8; top += pageHeight) {
       const slice = document.createElement("canvas");
       slice.width = canvas.width;
@@ -26,7 +28,7 @@ export async function exportSheets(sheets, filename, options = {}) {
       if (top > 0 && blank(ctx, slice.width, slice.height)) continue;
       if (!first) pdf.addPage();
       first = false;
-      pdf.addImage(slice.toDataURL("image/jpeg", 0.9), "JPEG", 0, 0, 210, slice.height * 210 / canvas.width);
+      pdf.addImage(slice.toDataURL("image/jpeg", 0.9), "JPEG", 0, 0, w, slice.height * w / canvas.width);
     }
   }
   // Con «blob» devuelve el archivo para guardarlo en una carpeta elegida.
