@@ -23,6 +23,11 @@ const segLetters = (x, column) => String(segGet(x, column)).toUpperCase().replac
 const segOwes = x => /^(P\.? ?PAGO|PENDIENTE|VENCIDO)/.test(segGet(x, "ESTADO"));
 const segInShop = x => !segGet(x, "FECHA ENTREGA") && (/TLR|TALLER|^ETL/.test(segLetters(x, "ESTADO EQUIPO")) || /^(ETL|ENT?TL)/.test(segLetters(x, "ESTADO")));
 const segIn = { all: () => true, shop: x => !x.r && segInShop(x), due: x => !x.r && segOwes(x), paid: x => /^CANCELADO/.test(segGet(x, "ESTADO")), review: x => !!x.r };
+/* Pedido del 23/12/2026: diciembre de 2026 queda como ejemplo para explicar el flujo y desde el 1 de enero se llenan datos reales.
+   Se ven solo los registros desde diciembre, lo pendiente de pago y lo editado en el portal. El historial completo
+   sigue guardado y se usa para reconocer cotizaciones y sugerir datos: solo se oculta. */
+const segSince = "2026-12-01";
+const segShown = x => seg.edited.has(x.id) || segOwes(x) || String(segGet(x, "FECHA EMISION")) >= segSince;
 const segAmount = x => ["PRECIO CON DESCUENTO", "TOTAL", "PRECIO", "SUBTOTAL SIN IGV"].map(c => segGet(x, c)).find(n => typeof n === "number" && n > 0) || 0;
 // Un monto de 10 000 o más que ninguna otra columna respalda suele ser un error de digitación: no se suma.
 const segOdd = x => { const n = segAmount(x); return n >= 1e4 && ["PRECIO CON DESCUENTO", "TOTAL", "PRECIO", "SUBTOTAL SIN IGV"].map(c => segGet(x, c)).filter(v => typeof v === "number" && v / n > .75 && v / n < 1.25).length < 2; };
@@ -55,11 +60,11 @@ function segMerge() {
   for (const [id, x] of seg.edited) all.set(id, x);
   // Una fecha futura por error no debe quedar siempre primera.
   const limit = new Date(Date.now() + 60 * 864e5).toISOString().slice(0, 10), key = x => { const f = segGet(x, "FECHA EMISION"); x.late = f > limit; return x.late ? "" : f; };
-  seg.rows = [...all.values()].sort((a, b) => key(b).localeCompare(key(a)) || String(b.at || b.id).localeCompare(String(a.at || a.id)));
+  seg.all = [...all.values()].sort((a, b) => key(b).localeCompare(key(a)) || String(b.at || b.id).localeCompare(String(a.at || a.id)));
   // Misma factura y RUC en hojas distintas: puede ser el mismo servicio anotado dos veces.
   const seen = new Map();
   seg.names = new Map(); // RUC → empresa, para las filas que solo tienen el RUC
-  for (const x of seg.rows) {
+  for (const x of seg.all) {
     x.find = segFold(x.v.join(" ")); x.twice = x.skip = false; x.odd = segOdd(x);
     if (segGet(x, "EMPRESA") && segGet(x, "RUC").length === 11 && !seg.names.has(segGet(x, "RUC"))) seg.names.set(segGet(x, "RUC"), segGet(x, "EMPRESA"));
     const invoice = String(segGet(x, "N° FACTURA")), ruc = segGet(x, "RUC");
@@ -73,6 +78,7 @@ function segMerge() {
     const [keep] = [...sheets].sort((a, b) => b[1] - a[1])[0];
     list.forEach(x => { x.twice = true; x.skip = segGet(x, "CUENTA") !== keep; });
   }
+  seg.rows = seg.all.filter(segShown);
 }
 async function segStore(x) {
   if (LexStore.mode === "local") {
@@ -194,11 +200,11 @@ const segParts = [
 const segOthers = segColumns.filter(c => !segParts.some(([, cols]) => cols.includes(c)));
 const segNew = values => ({ id: "n" + crypto.randomUUID(), at: new Date().toISOString(), v: segColumns.map(c => values[c] ?? "") });
 function segEdit(id, record) {
-  const old = id && seg.rows.find(x => x.id === id);
+  const old = id && seg.all.find(x => x.id === id);
   if (id && !old) return;
   const x = old || record || segNew({ CUENTA: seg.account || "INGRESOS-LEXSAN", "FECHA EMISION": iso(), ESTADO: "P.PAGO", "ESTADO EQUIPO": "EN T.L.R." });
   seg.draft = { x, isNew: !old, revision: seg.revisions.get(x.id) || 0, autoAccount: !old && !seg.account && !record };
-  const options = c => [...new Set(seg.rows.map(r => segGet(r, c)).filter(Boolean))];
+  const options = c => [...new Set(seg.all.map(r => segGet(r, c)).filter(Boolean))];
   const field = (c, i) => {
     const value = segGet(x, c), attrs = `id="seg-${i}" ${c === "EMPRESA" || c === "RUC" ? `onchange="segCompany('${c}')"` : c === "SUBTOTAL SIN IGV" ? 'oninput="segIgv()"' : ""}`;
     return `<label class="${segLong.has(c) ? "seg-wide" : ""}">${esc(c)}${segLong.has(c) ? `<textarea ${attrs}>${esc(value)}</textarea>`
@@ -220,7 +226,7 @@ function segBack() {
 /* Al elegir una empresa conocida se completan el RUC y su hoja. */
 function segCompany(column) {
   const value = segInput(column).value.trim().toUpperCase(), other = column === "RUC" ? "EMPRESA" : "RUC"; if (!value) return;
-  const same = seg.rows.filter(x => String(segGet(x, column)).toUpperCase() === value), known = same.find(x => segGet(x, other));
+  const same = seg.all.filter(x => String(segGet(x, column)).toUpperCase() === value), known = same.find(x => segGet(x, other));
   if (known && !segInput(other).value.trim()) segInput(other).value = segGet(known, other);
   const own = same.find(x => !segGeneral.test(segGet(x, "CUENTA")));
   if (own && seg.draft.autoAccount) segInput("CUENTA").value = segGet(own, "CUENTA");
@@ -290,9 +296,9 @@ function segPickList() {
 }
 /* Registro que ya corresponde a esta cotización. Los del Excel se reconocen por número, RUC y fecha cercana. */
 function segMatch(t) {
-  const own = seg.rows.find(x => x.q === t.id); if (own) return own;
+  const own = seg.all.find(x => x.q === t.id); if (own) return own;
   const number = parseInt(t.quote.number), date = Date.parse(segQuoteDate(t)); if (!number || !date) return null;
-  return seg.rows.find(x => {
+  return seg.all.find(x => {
     if (x.q || !/^\d+(-\d{2,4})?$/.test(segGet(x, "PROFORMA / COTIZACION")) || parseInt(segGet(x, "PROFORMA / COTIZACION")) !== number) return false;
     const days = (Date.parse(segGet(x, "FECHA EMISION")) - date) / 864e5, ruc = segGet(x, "RUC");
     return days > -60 && days < 180 && (!/^\d{11}$/.test(ruc) || !/^\d{11}$/.test(t.clientId) || ruc === t.clientId);
@@ -304,7 +310,7 @@ async function segFromQuote(id) {
   if (!seg.active) return;
   try { await segLoad(); } catch { return; }
   const known = segMatch(t); if (known) return segEdit(known.id);
-  const ruc = /^\d{11}$/.test(t.clientId) ? t.clientId : "", own = ruc && seg.rows.find(x => segGet(x, "RUC") === ruc && !segGeneral.test(segGet(x, "CUENTA")));
+  const ruc = /^\d{11}$/.test(t.clientId) ? t.clientId : "", own = ruc && seg.all.find(x => segGet(x, "RUC") === ruc && !segGeneral.test(segGet(x, "CUENTA")));
   const lines = t.quote.lines.filter(l => l.desc), supermix = czTypeOf(t) === "supermix", total = calc(t), plate = /\b[A-Z0-9]{3}-\d{3}\b/i.exec(t.serial || "")?.[0] || "";
   const record = segNew({
     CUENTA: own ? segGet(own, "CUENTA") : quoteIssuer(t).id === "sac" ? "INGRESOS-LEXSAN" : "INGRESO",
