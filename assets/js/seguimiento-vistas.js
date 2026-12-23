@@ -131,13 +131,25 @@ function segStatementBar() {
   seg.focus.from ??= segMonthStart(1);
   return `<div class="seg-statement"><div><b>Estado de cuenta para enviar</b><small>Lo pendiente de pago y lo cancelado desde la fecha elegida, con las cuentas para el pago.</small></div>
     <label>Cancelados desde <input type="date" id="seg-st-from" value="${esc(seg.focus.from)}" onchange="seg.focus.from=this.value"></label>
+    <span class="seg-st-opt">Columnas opcionales${segStOptional.map(([key, label]) => `<label><input type="checkbox" id="seg-st-${key}" ${segStOff().has(key) ? "" : "checked"} onchange="segStToggle('${key}',this.checked)"> ${label}</label>`).join("")}</span>
     <div class="seg-statement-btns"><button class="button" aria-label="Estado de cuenta en imagen" onclick="segStatement('png')">Imagen</button><button class="button outline" aria-label="Estado de cuenta en Excel" onclick="segStatement('xlsx')">Excel</button><button class="button outline" aria-label="Estado de cuenta en PDF" onclick="segStatement('pdf')">PDF</button></div></div>`;
 }
+/* 23/12/2026, Mateo: PRECIO DSTO y BNFN se pueden quitar; cada fila lleva su ESTADO (P. PAGO o CANCELADO); los servicios
+   de una misma factura van juntos, con la fecha, el número y el estado en una sola celda (como subfilas). */
 const segStCols = [
   ["FECHA DE LLEGADA", "date", 13], ["Nro FACTURA", "invoice", 12], ["COTZ", "quote", 7], ["U", "qty", 5], ["DESCRIPCION", "text", 50], ["COD", "code", 8],
-  ["PL", "plate", 10], ["RECEPCION", "who", 13], ["NETO A PAGAR", "net", 12], ["PRECIO DSTO", "disc", 12], ["BNFN", "bnfn", 9], ["RECOMENDACION", "note", 28],
+  ["PL", "plate", 10], ["RECEPCION", "who", 13], ["NETO A PAGAR", "net", 12], ["PRECIO DSTO", "disc", 12], ["BNFN", "bnfn", 9], ["RECOMENDACION", "note", 28], ["ESTADO", "state", 12],
 ];
-const segStMoney = new Set(["net", "disc", "bnfn"]);
+const segStMoney = new Set(["net", "disc", "bnfn"]), segStJoined = new Set(["date", "invoice", "state"]);
+const segStOptional = [["disc", "Precio dsto"], ["bnfn", "BNFN"]];
+const segStOff = () => new Set(JSON.parse(localStorage.getItem("lexsan_estado_cuenta_sin") || "[]"));
+function segStToggle(key, on) { const off = segStOff(); on ? off.delete(key) : off.add(key); localStorage.setItem("lexsan_estado_cuenta_sin", JSON.stringify([...off])); }
+/* Junta los servicios de una misma factura (en el orden de la primera) y marca cuántas filas ocupa cada factura. */
+function segStGroup(list) {
+  const out = [], seen = new Map();
+  for (const r of list) { const k = r.invoice && r.invoice.toUpperCase().replace(/\s+/g, ""); if (k && seen.has(k)) seen.get(k).push(r); else { const g = [r]; if (k) seen.set(k, g); out.push(g); } }
+  return out.flatMap(g => g.map((r, i) => Object.assign(r, { span: i ? 0 : g.length })));
+}
 function segStatementData() {
   const all = segFocusRows(), name = segFocusName(all), ruc = all.map(x => segGet(x, "RUC")).find(r => /^\d{11}$/.test(r)) || "", from = seg.focus.from || "";
   const day = v => /^\d{4}-\d\d-\d\d$/.test(v) ? v : "", plain = v => String(v ?? "").trim().replace(/^0+$/, ""), num = v => typeof v === "number" && v > 0 ? v : "";
@@ -150,38 +162,48 @@ function segStatementData() {
       const bnfn = num(segGet(x, "COMISION")) || (bnf ? Number(bnf[1]) : "") || (net && disc && net > disc ? segRound(net - disc) : "");
       return { x, paid: !segIn.due(x), payDate: paidOn(x), date: day(arrived || "") || day(segGet(x, "FECHA EMISION")), invoice: plain(segGet(x, "N° FACTURA")), quote: plain(segGet(x, "PROFORMA / COTIZACION")),
         qty: plain(segGet(x, "CANT")), text: plain(segGet(x, "DESCRIPCION")), code: plain(segGet(x, "COD")), plate: plain(segGet(x, "PLACA")), who: plain(segGet(x, "RECEPCION")),
-        net, disc, bnfn, note: plain(segGet(x, "RECOMENDACION")) || plain(segGet(x, "OBSERVACIONES")) };
+        net, disc, bnfn, note: plain(segGet(x, "RECOMENDACION")) || plain(segGet(x, "OBSERVACIONES")), state: segIn.due(x) ? "P. PAGO" : "CANCELADO" };
     })
     .sort((a, b) => a.paid - b.paid || a.date.localeCompare(b.date));
   const sum = (list, k) => segRound(list.reduce((n, r) => n + (Number(r[k]) || 0), 0)), totals = list => ({ net: sum(list, "net"), disc: sum(list, "disc"), bnfn: sum(list, "bnfn") });
-  const due = rows.filter(r => !r.paid), paid = rows.filter(r => r.paid);
-  // Las cuentas son las del emisor del cliente (perfil del catálogo privado); sin perfil, las de la S.A.C.
+  const due = segStGroup(rows.filter(r => !r.paid)), paid = segStGroup(rows.filter(r => r.paid));
+  // Las cuentas son las del emisor del cliente (perfil del catálogo privado); sin perfil, las de la S.A.C. Se reconocen por
+  // su emisor o por el titular: nunca se mezclan las de la persona natural con las de la S.A.C. Los números no están en el código.
   const issuerId = db.quoteLibrary?.profiles?.[ruc]?.issuer || "sac", issuer = db.quoteLibrary?.issuers?.find(i => i.id === issuerId);
-  const own = libraryBankAccounts().filter(a => a.issuer === issuerId);
-  const accounts = (own.length ? own.map(bankSnapshot) : defaultBankAccounts(issuerId)).filter(a => a.account);
-  return { name, ruc, from, rows, due, paid, dueSum: totals(due), paidSum: totals(paid), dueTotal: sum(due, "net"), paidTotal: sum(paid, "net"), accounts, issuer, cols: segStCols };
+  const holderOf = a => String(a.holder || "").toUpperCase(), company = a => /LEXSAN|S\.?\s*A\.?\s*C/.test(holderOf(a));
+  const own = libraryBankAccounts().filter(a => a.issuer ? a.issuer === issuerId : issuerId === "sac" ? company(a) : issuer?.name ? holderOf(a) === issuer.name.toUpperCase() || !company(a) : false);
+  const accounts = own.map(a => ({ ...bankSnapshot(a), kind: a.kind || (/NACI[OÓ]N/i.test(a.bank) ? "detraccion" : "") })).filter(a => a.account);
+  const off = segStOff(), cols = segStCols.filter(([, key]) => !off.has(key));
+  return { name, ruc, from, rows, due, paid, dueSum: totals(due), paidSum: totals(paid), dueTotal: sum(due, "net"), paidTotal: sum(paid, "net"), accounts, issuer, cols };
 }
 const segStDate = v => v ? czDate(v) : "";
 const segStCell = (r, key) => key === "date" ? segStDate(r.date) : segStMoney.has(key) ? (r[key] === "" ? "" : czMoney(r[key])) : r[key];
 const segStTitle = d => d.name + (d.ruc ? " - " + d.ruc : "");
 function segStatementHTML(d, shot) {
   const holders = [...new Set(d.accounts.map(a => a.holder))], money = new Set(["NETO A PAGAR", "PRECIO DSTO", "BNFN"]);
+  const first = d.cols.findIndex(([, key]) => segStMoney.has(key)), cls = key => segStMoney.has(key) ? "num" : key === "text" ? "desc" : key === "note" ? "note" : key === "plate" ? "plate" : key === "state" ? "state" : "";
+  const td = (r, key) => segStJoined.has(key) && r.invoice ? (r.span ? `<td class="${cls(key)}${key === "state" ? (r.paid ? " paid" : " due") : ""}"${r.span > 1 ? ` rowspan="${r.span}"` : ""}>${esc(segStCell(r, key))}</td>` : "")
+    : `<td class="${cls(key)}${key === "state" ? (r.paid ? " paid" : " due") : ""}">${esc(segStCell(r, key))}</td>`;
   const table = (list, sums, paid) => `<table><thead><tr>${d.cols.map(([label]) => `<th${money.has(label) ? ' class="num"' : ""}>${label}</th>`).join("")}${paid ? "<th>FECHA PAGO</th>" : ""}</tr></thead>
-    <tbody>${list.map(r => `<tr>${d.cols.map(([, key]) => `<td class="${segStMoney.has(key) ? "num" : key === "text" ? "desc" : key === "note" ? "note" : key === "plate" ? "plate" : ""}">${esc(segStCell(r, key))}</td>`).join("")}${paid ? `<td>${esc(segStDate(r.payDate))}</td>` : ""}</tr>`).join("")}</tbody>
-    <tfoot><tr><td colspan="8">TOTAL</td><td class="num">${czMoney(sums.net)}</td><td class="num">${czMoney(sums.disc)}</td><td class="num">${czMoney(sums.bnfn)}</td><td${paid ? ' colspan="2"' : ""}></td></tr></tfoot></table>`;
+    <tbody>${list.map(r => `<tr${r.span > 1 ? ' class="group"' : ""}>${d.cols.map(([, key]) => td(r, key)).join("")}${paid ? `<td>${esc(segStDate(r.payDate))}</td>` : ""}</tr>`).join("")}</tbody>
+    <tfoot><tr><td colspan="${first}">TOTAL</td>${d.cols.slice(first).map(([, key]) => segStMoney.has(key) ? `<td class="num">${czMoney(sums[key])}</td>` : "<td></td>").join("")}${paid ? "<td></td>" : ""}</tr></tfoot></table>`;
   return `<div class="sheet seg-sheet ${shot ? "seg-shot" : ""}"><header><img src="${czIcon}" alt="LEXSAN"><div><b>LEXSAN RADIADORES</b><small>${d.issuer ? esc(d.issuer.name + (d.issuer.ruc ? " · RUC " + d.issuer.ruc : "")) : "Especialistas en intercambio térmico · Arequipa"}</small></div><p><b>Estado de cuenta</b>ACTUALIZADO . FECHA ${czDate(iso()).replace(/\//g, "-")}</p></header>
     <h2 class="seg-sheet-title">${esc(segStTitle(d))}</h2>
     ${d.due.length ? `<h3 class="seg-sheet-part due">Pendiente de pago · ${czMoney(d.dueTotal)}</h3>${table(d.due, d.dueSum)}` : '<p class="seg-sheet-note">No tiene servicios pendientes de pago.</p>'}
     ${d.paid.length ? `<h3 class="seg-sheet-part paid">Cancelado${d.from ? " desde el " + czDate(d.from) : ""} · ${czMoney(d.paidTotal)}</h3>${table(d.paid, d.paidSum, true)}` : ""}
     <p class="seg-sheet-updated">ACTUALIZADO . FECHA ${czDate(iso()).replace(/\//g, "-")}</p>
-    ${d.accounts.length ? `<div class="seg-sheet-pay"><b>Cuentas para el pago</b>${holders.map(h => `<p><span>Titular: ${esc(h)}</span>${d.accounts.filter(a => a.holder === h).map(a => `<i><b>${esc(a.bank)}</b> ${esc(a.currency)} · Cta. ${esc(a.account)}${a.cci ? " · CCI " + esc(a.cci) : ""}</i>`).join("")}</p>`).join("")}</div>` : ""}
+    ${d.accounts.length ? `<div class="seg-sheet-pay"><b>Cuentas para el pago</b>${holders.map(h => `<p><span>Titular: ${esc(h)}</span>${d.accounts.filter(a => a.holder === h).map(a => `<i>${segStAccount(a, true)}</i>`).join("")}</p>`).join("")}</div>` : ""}
     <p class="seg-sheet-note">${d.due.length ? "Si ya realizó algún pago, le agradeceremos enviarnos la constancia para actualizar su cuenta." : "Su cuenta está al día. Gracias por su preferencia."}</p></div>`;
+}
+function segStAccount(a, html) {
+  const e = html ? esc : String, b = s => html ? `<b>${esc(s)}</b>` : s;
+  return a.kind === "detraccion" ? `${b(a.bank)} · Cta. de detracciones ${e(a.account)}` : `${b(a.bank)} ${e(a.currency)} · Cta. ${e(a.account)}${a.cci ? " · CCI " + e(a.cci) : ""}`;
 }
 async function segStatement(kind) {
   if (seg.busy) return;
   const d = segStatementData();
   if (!d.rows.length) return toast("No hay servicios pendientes ni cancelados desde esa fecha.");
-  if (!d.accounts.length) toast("No hay cuentas bancarias en el catálogo: el estado de cuenta sale sin ellas.");
+  if (!d.accounts.length) toast("No hay cuentas de este emisor en el catálogo: el estado de cuenta sale sin ellas.");
   const file = ("ESTADO DE CUENTA " + d.name + " " + czDate(iso()).replace(/\//g, "-")).replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim() + "." + kind;
   const buttons = [...document.querySelectorAll(".seg-statement button")];
   if (kind === "xlsx") {
@@ -222,12 +244,15 @@ function segStatementXlsx(d, logo) {
     const head = d.cols.map(([label]) => [label, 1]); if (paid) head.push(["FECHA PAGO", 1]); line(head, 30);
     const start = rows.length + 1;
     for (const r of list) {
-      const cells = d.cols.map(([, key]) => key === "date" ? [r.date ? "d:" + r.date : "", 2] : segStMoney.has(key) ? [r[key] === "" ? "" : r[key], 3] : [key === "qty" && /^\d+$/.test(r[key]) ? Number(r[key]) : r[key], key === "qty" ? 16 : 6]);
+      const cells = d.cols.map(([, key]) => key === "date" ? [r.date ? "d:" + r.date : "", 2] : segStMoney.has(key) ? [r[key] === "" ? "" : r[key], 3] : key === "state" ? [r.state, r.paid ? 18 : 17] : [key === "qty" && /^\d+$/.test(r[key]) ? Number(r[key]) : r[key], key === "qty" ? 16 : 6]);
+      // Servicios de una misma factura: fecha, número y estado en una celda que abarca sus filas.
+      if (r.invoice && r.span > 1) d.cols.forEach(([, key], i) => { if (segStJoined.has(key)) merges.push(`${letter(i)}${rows.length + 1}:${letter(i)}${rows.length + r.span}`); });
+      if (r.invoice && !r.span) d.cols.forEach(([, key], i) => { if (segStJoined.has(key)) cells[i] = ["", cells[i][1]]; });
       if (paid) cells.push([r.payDate ? "d:" + r.payDate : "", 2]);
       line(cells);
     }
-    const end = rows.length, total = d.cols.map(([, key], i) => segStMoney.has(key) ? [`f:SUM(${letter(i)}${start}:${letter(i)}${end})|${sums[key]}`, 9] : [i === 0 ? "TOTAL" : "", 12]);
-    merges.push(`A${rows.length + 1}:H${rows.length + 1}`); if (paid) total.push(["", 12]); line(total, 18);
+    const end = rows.length, first = d.cols.findIndex(([, key]) => segStMoney.has(key)), total = d.cols.map(([, key], i) => segStMoney.has(key) ? [`f:SUM(${letter(i)}${start}:${letter(i)}${end})|${sums[key]}`, 9] : [i === 0 ? "TOTAL" : "", 12]);
+    merges.push(`A${rows.length + 1}:${letter(first - 1)}${rows.length + 1}`); if (paid) total.push(["", 12]); line(total, 18);
   };
   if (d.due.length) { line([["PENDIENTE DE PAGO", 13]]); block(d.due, d.dueSum); }
   if (d.paid.length) { line([]); line([["CANCELADO" + (d.from ? " DESDE EL " + czDate(d.from) : ""), 14]]); block(d.paid, d.paidSum, true); }
@@ -235,7 +260,7 @@ function segStatementXlsx(d, logo) {
   line([["", 0], ["", 0], ["", 0], ["ACTUALIZADO . FECHA " + czDate(iso()).replace(/\//g, "-"), 5]]);
   if (d.accounts.length) {
     line([]); wide("Cuentas para el pago", 5);
-    for (const a of d.accounts) wide(`${a.bank} · ${a.currency} · Cta. ${a.account}${a.cci ? " · CCI " + a.cci : ""} · Titular: ${a.holder}`, 0);
+    for (const a of d.accounts) wide(`${segStAccount(a)} · Titular: ${a.holder}`, 0);
   }
   const cell = ([v, st], r, i) => {
     const ref = letter(i) + r;
@@ -256,8 +281,8 @@ function segStatementXlsx(d, logo) {
     + `<fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${fill("FF1B1D1F")}${fill("FFF3F4F6")}${fill("FFFDE7DA")}</fills>`
     + '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FF9AA1A7"/></left><right style="thin"><color rgb="FF9AA1A7"/></right><top style="thin"><color rgb="FF9AA1A7"/></top><bottom style="thin"><color rgb="FF9AA1A7"/></bottom><diagonal/></border></borders>'
     + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-    // 0 normal · 1 encabezado · 2 fecha · 3 importe · 4 título · 5 negrita · 6 texto · 7 (libre) · 8 (libre) · 9 total · 10 gris · 11 subtítulo · 12 etiqueta TOTAL · 13 pendiente · 14 cancelado · 15 empresa y RUC · 16 cantidad
-    + `<cellXfs count="17">${xf(0, 0, 0, 0)}${xf(0, 2, 2, 1, 'horizontal="center" vertical="center" wrapText="1"')}${xf(164, 0, 0, 1, 'horizontal="center" vertical="top"')}${xf(165, 0, 0, 1, top)}${xf(0, 3, 0, 0, 'vertical="center"')}${xf(0, 1, 0, 0)}${xf(0, 0, 0, 1, top)}${xf(0, 0, 0, 0)}${xf(0, 0, 0, 0)}${xf(165, 1, 3, 1)}${xf(0, 6, 0, 0)}${xf(0, 7, 0, 0)}${xf(0, 1, 3, 1, 'horizontal="left"')}${xf(0, 4, 0, 0)}${xf(0, 5, 0, 0)}${xf(0, 8, 4, 1, 'horizontal="center" vertical="center"')}${xf(0, 0, 0, 1, 'horizontal="center" vertical="top"')}</cellXfs>`
+    // 0 normal · 1 encabezado · 2 fecha · 3 importe · 4 título · 5 negrita · 6 texto · 7 (libre) · 8 (libre) · 9 total · 10 gris · 11 subtítulo · 12 etiqueta TOTAL · 13 pendiente · 14 cancelado · 15 empresa y RUC · 16 cantidad · 17 estado P. PAGO · 18 estado CANCELADO
+    + `<cellXfs count="19">${xf(0, 0, 0, 0)}${xf(0, 2, 2, 1, 'horizontal="center" vertical="center" wrapText="1"')}${xf(164, 0, 0, 1, 'horizontal="center" vertical="top"')}${xf(165, 0, 0, 1, top)}${xf(0, 3, 0, 0, 'vertical="center"')}${xf(0, 1, 0, 0)}${xf(0, 0, 0, 1, top)}${xf(0, 0, 0, 0)}${xf(0, 0, 0, 0)}${xf(165, 1, 3, 1)}${xf(0, 6, 0, 0)}${xf(0, 7, 0, 0)}${xf(0, 1, 3, 1, 'horizontal="left"')}${xf(0, 4, 0, 0)}${xf(0, 5, 0, 0)}${xf(0, 8, 4, 1, 'horizontal="center" vertical="center"')}${xf(0, 0, 0, 1, 'horizontal="center" vertical="top"')}${xf(0, 4, 0, 1, 'horizontal="center" vertical="center"')}${xf(0, 5, 0, 1, 'horizontal="center" vertical="center"')}</cellXfs>`
     + '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
   if (!logo) return segBook(sheet, styles, "Estado de cuenta");
   // Logo en la esquina superior izquierda (unos 66 × 60 px).
