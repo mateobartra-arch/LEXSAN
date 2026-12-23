@@ -175,19 +175,24 @@
 .sheet.seg-sheet td.note { min-width: 90px; }
 /* Estado de cuenta: tabla editable antes de descargar (23/12/2026). Lo que se cambia aquí solo va en el documento. */
 .seg-statement select { padding: 6px 8px; border: 1px solid #c9ced2; border-radius: 8px; font: inherit; background: #fff; }
-.seg-st-edit { flex: 1 1 100%; }
+.seg-st-edit { flex: 1 1 100%; min-width: 0; max-width: 100%; }
 .seg-st-scroll { overflow-x: auto; border: 1px solid #d6dbe0; border-radius: 10px; }
 .seg-st-edit table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .seg-st-edit th { padding: 7px 6px; background: #1b1d1f; color: #fff; font-size: 11.5px; text-align: left; white-space: nowrap; }
 .seg-st-edit td { padding: 3px; border-top: 1px solid #e3e6e9; }
 .seg-st-edit td.n { padding: 0 8px; color: #5a6066; text-align: center; }
 .seg-st-edit td.num { padding: 0 8px; text-align: right; font-weight: 700; white-space: nowrap; }
-.seg-st-edit input, .seg-st-edit td select { width: 100%; min-width: 80px; padding: 6px; border: 1px solid transparent; border-radius: 6px; font: inherit; background: transparent; }
+.seg-st-edit td input, .seg-st-edit td select { width: 100%; min-width: 80px; padding: 6px; border: 1px solid transparent; border-radius: 6px; font: inherit; background: transparent; }
 .seg-st-edit td.text input { min-width: 260px; }
-.seg-st-edit input:hover, .seg-st-edit input:focus, .seg-st-edit td select:hover { border-color: #c9ced2; background: #fff; }
+.seg-st-edit td input:hover, .seg-st-edit td input:focus, .seg-st-edit td select:hover { border-color: #c9ced2; background: #fff; }
 .seg-st-del { width: 30px; height: 30px; border: 0; border-radius: 6px; background: transparent; color: #8a9096; font-size: 18px; cursor: pointer; }
 .seg-st-del:hover { background: #fdecea; color: #c62828; }
 .seg-st-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; font-size: 14px; }
 .seg-st-foot b { color: #c62828; }
 .sheet.seg-sheet td.n { text-align: center; color: #5a6066; }
 .sheet.seg-sheet tfoot tr.due td { border-top: 1px solid #c9ced2; color: #c62828; }
+.seg-st-edit tfoot td { padding: 8px; border-top: 2px solid #1b1d1f; background: #f3f4f6; font-weight: 800; }
+.seg-st-accounts { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; padding: 12px 14px; border: 1px solid #d6dbe0; border-radius: 10px; font-size: 13.5px; }
+.seg-st-accounts label { display: flex; align-items: center; gap: 8px; color: #1b1d1f; }
+.seg-st-accounts input { width: 18px; height: 18px; flex: none; }
+.seg-st-accounts small { color: #5a6066; }

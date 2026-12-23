@@ -132,6 +132,7 @@ const fs = require('node:fs');
     await page.getByLabel('DESCRIPCION DEL SERVICIO 4').fill('SERVICIO AGREGADO A MANO'); await page.getByLabel('Importe 4').fill('50'); await page.getByLabel('Importe 4').dispatchEvent('change');
     await page.getByLabel('Estado 3').selectOption('PENDIENTE DE PAGO');
     assert.match(await page.locator('.seg-st-foot').innerText(), /Pendiente de pago: S\/ 960\.00/);
+    assert.match(await page.locator('#seg-st-edit tfoot').innerText(), /TOTAL[\s\S]*S\/ 1,060\.00[\s\S]*S\/ 100\.00[\s\S]*S\/ 960\.00/);
     await page.getByRole('button', { name: 'Quitar fila 4' }).click();
     sheet = await data();
     assert.deepEqual([sheet.rows.length, sheet.rows[1][2], sheet.due], [3, 120, 910]);
@@ -140,6 +141,10 @@ const fs = require('node:fs');
     await page.locator('#seg-st-payer').selectOption('sandra');
     assert.deepEqual((await data()).accounts, ['SANDRA PRUEBA']);
     await page.locator('#seg-st-payer').selectOption('sac');
+    // Se elige qué cuentas salen.
+    await page.locator('.seg-st-accounts label', { hasText: 'detracciones' }).locator('input').uncheck();
+    assert.deepEqual((await data()).accounts, ['TITULAR PRUEBA SAC']);
+    await page.locator('.seg-st-accounts label', { hasText: 'detracciones' }).locator('input').check();
     const [pngName, png] = await download('Estado de cuenta en imagen', 'seg-estado.png');
     assert.match(pngName, /^ESTADO DE CUENTA EMPRESA UNO SAC \d\d-\d\d-\d{4}\.png$/); assert.ok(png.startsWith('\x89PNG'));
     const [xlsxName, xlsx] = await download('Estado de cuenta en Excel', 'seg-estado.xlsx');

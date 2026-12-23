@@ -151,7 +151,7 @@ function segStatementBar() {
   const off = segStOff();
   return `<div class="seg-statement"><div><b>Estado de cuenta para enviar</b><small>Lo pendiente de pago y lo cancelado desde la fecha elegida. Revísalo abajo antes de descargar.</small></div>
     <label>Cancelados desde <input type="date" id="seg-st-from" value="${esc(seg.focus.from)}" onchange="seg.focus.from=this.value;segStRefresh()"></label>
-    <label>Cuenta <select id="seg-st-payer" onchange="seg.focus.payer=this.value">${segStPayers.map(([id, label]) => `<option value="${id}"${seg.focus.payer === id ? " selected" : ""}>${label}</option>`).join("")}</select></label>
+    <label>Cuenta <select id="seg-st-payer" onchange="seg.focus.payer=this.value;segStRefresh()">${segStPayers.map(([id, label]) => `<option value="${id}"${seg.focus.payer === id ? " selected" : ""}>${label}</option>`).join("")}</select></label>
     <span class="seg-st-opt">Opcionales${segStOptional.map(([key, label]) => `<label><input type="checkbox" id="seg-st-${key}" ${off.has(key) ? "" : "checked"} onchange="segStToggle('${key}',this.checked)"> ${label}</label>`).join("")}</span>
     <div class="seg-statement-btns"><button class="button" aria-label="Estado de cuenta en imagen" onclick="segStatement('png')">Imagen</button><button class="button outline" aria-label="Estado de cuenta en Excel" onclick="segStatement('xlsx')">Excel</button><button class="button outline" aria-label="Estado de cuenta en PDF" onclick="segStatement('pdf')">PDF</button></div>
     ${segStEditor()}</div>`;
@@ -193,7 +193,8 @@ function segStatementData() {
   const sum = (list, k) => segRound(list.reduce((n, r) => n + (Number(r[k]) || 0), 0));
   const payer = seg.focus.payer || "sac", issuer = db.quoteLibrary?.issuers?.find(i => i.id === "sac");
   return { name, ruc, from: seg.focus.from || "", rows, cols, sums: { amount: sum(rows, "amount"), bonus: sum(rows, "bonus"), total: sum(rows, "total") },
-    dueTotal: sum(rows.filter(r => r.state !== segStStates[1]), "total"), payer, payerName: segStPayers.find(p => p[0] === payer)?.[1] || "", accounts: segStAccounts(payer), issuer };
+    dueTotal: sum(rows.filter(r => r.state !== segStStates[1]), "total"), payer, payerName: segStPayers.find(p => p[0] === payer)?.[1] || "", all: segStAccounts(payer),
+    accounts: segStAccounts(payer).filter(a => !seg.focus.accOff?.has(bankKey(a))), issuer };
 }
 /* Tabla editable: lo que se cambia aquí sale en el documento y no toca el registro. */
 function segStEditor() {
@@ -207,8 +208,10 @@ function segStEditor() {
     return `<td class="${key}"><input aria-label="${esc(segStCols.find(c => c[1] === key)[0])} ${r.n}" value="${esc(r[key])}" ${on}${key === "invoice" ? ' onchange="segStRefresh()"' : ""}></td>`;
   };
   return `<div class="seg-st-edit" id="seg-st-edit"><div class="seg-st-scroll"><table><thead><tr>${d.cols.map(([label]) => `<th>${label}</th>`).join("")}<th></th></tr></thead>
-    <tbody>${d.rows.map((r, i) => `<tr>${d.cols.map(([, key]) => input(r, i, key)).join("")}<td><button class="seg-st-del" aria-label="Quitar fila ${r.n}" title="Quitar del documento" onclick="segStDel(${i})">×</button></td></tr>`).join("")}</tbody></table></div>
-    <div class="seg-st-foot"><button class="button outline" onclick="segStAdd()">+ Agregar fila</button><span>Pendiente de pago: <b>${czMoney(d.dueTotal)}</b></span></div></div>`;
+    <tbody>${d.rows.map((r, i) => `<tr>${d.cols.map(([, key]) => input(r, i, key)).join("")}<td><button class="seg-st-del" aria-label="Quitar fila ${r.n}" title="Quitar del documento" onclick="segStDel(${i})">×</button></td></tr>`).join("")}</tbody>
+    <tfoot><tr>${d.cols.map(([, key], i) => `<td class="${segStMoney.has(key) ? "num" : ""}">${segStMoney.has(key) ? czMoney(d.sums[key]) : i === 0 ? "TOTAL" : ""}</td>`).join("")}<td></td></tr></tfoot></table></div>
+    <div class="seg-st-foot"><button class="button outline" onclick="segStAdd()">+ Agregar fila</button><span>Pendiente de pago: <b>${czMoney(d.dueTotal)}</b></span></div>
+    <div class="seg-st-accounts"><b>Cuentas que salen en el documento</b>${d.all.length ? d.all.map(a => `<label><input type="checkbox" ${seg.focus.accOff?.has(bankKey(a)) ? "" : "checked"} onchange="segStAcc(${esc(JSON.stringify(bankKey(a)))},this.checked)"><span>${segStAccount(a, true)} <small>· ${esc(a.holder)}</small></span></label>`).join("") : `<small>No hay cuentas de ${esc(d.payerName)} en el catálogo.</small>`}</div></div>`;
 }
 function segStRefresh() {
   // Al reemplazar la tabla, la celda que tenía el foco dispara «change» otra vez: se ignora mientras se redibuja.
@@ -221,6 +224,7 @@ function segStAdd() {
   segSt().rows.push({ date: iso(), quote: "", code: "", invoice: "", plate: "", text: "", amount: "", bonus: "", state: segStStates[0] }); segStRefresh();
   document.querySelector("#seg-st-edit tbody tr:last-child input:not([type=date])")?.focus();
 }
+function segStAcc(key, on) { const off = seg.focus.accOff ||= new Set(); on ? off.delete(key) : off.add(key); }
 function segStDel(i) { segSt().rows.splice(i, 1); segStRefresh(); }
 const segStDate = v => v ? czDate(v) : "";
 const segStCell = (r, key) => key === "date" ? segStDate(r.date) : segStMoney.has(key) ? (r[key] === "" ? "" : czMoney(r[key])) : r[key];
