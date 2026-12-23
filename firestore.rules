@@ -49,6 +49,19 @@ service cloud.firestore {
    allow read: if office(org);
    allow write: if false;
   }
+  // Proveedores: contacto y compras con precios. Solo oficina.
+  match /organizations/{org}/suppliers/{id} {
+   function validSupplier() {
+    let p = request.resource.data.payload;
+    return p.keys().hasOnly(['id','name','category','ruc','phone','contact','email','address','terms','account','notes','aka','buys'])
+      && p.id == id && p.name is string && p.name.size() > 0 && p.name.size() <= 180
+      && p.buys is list && p.buys.size() <= 3000;
+   }
+   allow read: if office(org);
+   allow create: if office(org) && createVersion() && validSupplier();
+   allow update: if office(org) && nextVersion() && validSupplier();
+   allow delete: if false;
+  }
   match /organizations/{org}/expenses/{id} {
    function validExpense() {
     let p = request.resource.data.payload;

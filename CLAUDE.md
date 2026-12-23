@@ -43,6 +43,15 @@ Tercera sección, solo para gerencia y administración: reemplaza el Excel de in
 - Publicar exige desplegar `firestore:rules`, cargar el historial y luego hosting.
 - Vistas del 09/12/2026 (`assets/js/seguimiento-vistas.js`, `assets/css/seguimiento-vistas.css`), pedidas porque el equipo prefería Google Sheets: al entrar se ve **Pendientes**: cuatro tarjetas con el conteo (en taller, sin factura, por enviar, por cobrar con su suma). «Por cobrar» (16/12/2026) muestra todo lo pendiente de pago agrupado por empresa (`boardKey`), de mayor a menor deuda, con el más antiguo en días; al tocar una empresa se despliegan sus servicios con casillas, y una barra fija abajo suma lo marcado (`seg.sel`, como seleccionar celdas en Excel) y la lista de una sola tarjeta a la vez (pedido del 15/12/2026: lo veían muy cargado); en esa vista solo queda el buscador, sin pestañas ni fechas; la empresa abre su ficha con estado de cuenta en PDF; la placa abre su historial; «Descargar Excel» baja lo filtrado con las 34 columnas (`.xlsx` propio, sin librerías). Solo leen: no cambian columnas ni datos.
 
+### Proveedores (23/12/2026)
+
+Cuarta sección, solo para gerencia y administración, pedida por el usuario a partir de las hojas «COMPRAS ALEX» y «COMPRAS-LEXSAN» de su Excel. `assets/js/proveedores.js`, `assets/css/proveedores.css`; prueba: `node tests/proveedores.cjs`.
+
+- Cada proveedor es un documento en `suppliers/` con sus datos de contacto y `buys` (lista de compras: `d` fecha, `f` comprobante, `a` artículo, `q` cantidad, `p` precio con IGV, `s` estado, `m` medio de pago). No forma parte de `db` ni del respaldo JSON.
+- El buscador encuentra también por artículo y muestra su último precio con cada proveedor. La ficha suma las compras registradas en Inventario a nombre del mismo proveedor (sin precio), sin repetir el comprobante.
+- La lista inicial (`proveedores.json`) es privada y nunca va en el repositorio. Con la sección vacía aparece «Cargar lista»; después ese botón ya no sale.
+- Publicar exige desplegar `firestore:rules`, luego hosting, y recién ahí cargar la lista.
+
 - HTML, CSS y JavaScript sin framework. Scripts clásicos con funciones globales y manejadores `onclick` en línea; no es una SPA con módulos.
 - Firebase 12: Authentication (correo y contraseña), Firestore y Storage. Proyecto `lexsan-portal`.
 - esbuild empaqueta solo `firebase-adapter.js` y `client-file-reader.js`; el resto se copia tal cual a `dist/`.
