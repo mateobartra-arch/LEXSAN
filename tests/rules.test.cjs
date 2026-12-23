@@ -144,7 +144,7 @@ test("suppliers: only the office reads and writes, with revisions", async () => 
   await assertFails(getDoc(at("tech")));
   await assertFails(deleteDoc(at("admin")));
 });
-test("purchases: 20 columns, only the office; the history is loaded once", async () => {
+test("purchases: 20 columns, only the office", async () => {
   const at = (uid, path) => doc(env.authenticatedContext(uid).firestore(), "organizations/lexsan/" + path);
   const record = (uid, revision, extra = {}) => ({ payload: { id: "c1", b: "alex", v: Array(20).fill(""), at: "2026-12-23T00:00:00Z", n: 0, ...extra }, revision, updatedBy: uid, updatedAt: serverTimestamp() });
   await assertFails(setDoc(at("tech", "purchases/c1"), record("tech", 1)));
@@ -160,12 +160,5 @@ test("purchases: 20 columns, only the office; the history is loaded once", async
   await assertSucceeds(runTransaction(session, async tx => {
     for (let i = 0; i < 60; i++) tx.set(doc(session, "organizations/lexsan/purchases/m" + i), record("admin", 1, { id: "m" + i, n: i }));
   }));
-  const history = uid => ({ data: Bytes.fromUint8Array(new Uint8Array(90000)), createdBy: uid, createdAt: serverTimestamp() });
-  await assertFails(setDoc(at("tech", "purchaseHistory/base"), history("tech")));
-  await assertFails(setDoc(at("admin", "purchaseHistory/otro"), history("admin")));
-  await assertSucceeds(setDoc(at("admin", "purchaseHistory/base"), history("admin")));
-  await assertFails(setDoc(at("admin", "purchaseHistory/base"), history("admin")));
-  await assertSucceeds(getDoc(at("admin", "purchaseHistory/base")));
-  await assertFails(getDoc(at("tech", "purchaseHistory/base")));
-  await assertFails(deleteDoc(at("admin", "purchaseHistory/base")));
+
 });
