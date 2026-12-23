@@ -111,33 +111,65 @@ const fs = require('node:fs');
     assert.ok(book.startsWith('PK') && book.includes('<row r="3">') && !book.includes('<row r="4">') && book.includes('Dato original sin tocar') && book.includes('ref="A1:AH3"'));
     // Lo anterior a diciembre que no está pendiente de pago queda guardado pero no se ve.
     assert.deepEqual(await page.evaluate(() => [seg.rows.some(x => x.id === 'o1'), seg.all.some(x => x.id === 'o1'), seg.rows.some(x => x.id === 'h3')]), [false, true, true]);
-    // Estado de cuenta para el cliente: pendiente y cancelado, con el importe que paga el cliente (TOTAL) y las cuentas del emisor.
+    // Estado de cuenta (23/12/2026): un solo cuadro con las columnas de Mateo, tabla editable y cuenta a elegir.
     await page.evaluate(() => {
       db.quoteLibrary = { issuers: [{ id: 'sac', name: 'EMISOR PRUEBA SAC', ruc: '20000000001' }], bankAccounts: [
         { holder: 'TITULAR PRUEBA SAC', bank: 'BCP', currency: 'Soles', account: '215-0000000-0-01', cci: '002-215-000000000001-11', issuer: 'sac' },
         { holder: 'OTRO EMISOR', bank: 'BBVA', currency: 'Soles', account: '0011-0000-02', cci: '011-000-02', issuer: 'pn' },
-        { holder: 'CUENTA MARCADA', bank: 'BCP', currency: 'Soles', account: '215-9999999-0-99', preselect: true }] };
+        { holder: 'CUENTA MARCADA', bank: 'BCP', currency: 'Soles', account: '215-9999999-0-99', preselect: true },
+        { holder: 'SANDRA PRUEBA', bank: 'Interbank', currency: 'Soles', account: '300-0000000001' },
+        { holder: 'LEXSAN PRUEBA S.A.C.', bank: 'Banco de la Nación', currency: 'Soles', account: '00-000-000000' }] };
       const x = segNew({ CUENTA: 'EMPRESA UNO', 'FECHA EMISION': '2026-12-10', EMPRESA: 'EMPRESA UNO SAC', RUC: '20999999991', 'N° FACTURA': 'E001-950', DESCRIPCION: 'REPARACION DE INTERCOOLER', PLACA: 'XYZ-987', TOTAL: 300, 'PRECIO CON DESCUENTO': 200, ESTADO: 'CANCELADO', 'FECHA PAGO': '2026-12-15' });
-      x.id = 'h5'; seg.edited.set('h5', x); segMerge(); segFocusRender();
+      x.id = 'h5'; seg.edited.set('h5', x);
+      // Segundo servicio de la factura E001-900: va junto al primero, como subfila.
+      const y = segNew({ CUENTA: 'EMPRESA UNO', 'FECHA EMISION': '2026-12-12', EMPRESA: 'EMPRESA UNO SAC', RUC: '20999999991', 'N° FACTURA': 'E001-900', DESCRIPCION: 'MANTENIMIENTO DE INTERCOOLER', TOTAL: 100, ESTADO: 'P. PAGO' });
+      y.id = 'h6'; seg.edited.set('h6', y); localStorage.removeItem('lexsan_estado_cuenta_sin'); segMerge(); segFocusRender();
     });
     const first = await page.evaluate(() => segMonthStart(1));
     assert.equal(await page.locator('#seg-st-from').inputValue(), first);
     await page.locator('#seg-st-from').fill('2026-12-01'); await page.locator('#seg-st-from').dispatchEvent('change');
-    const sheet = await page.evaluate(() => { const d = segStatementData(); return { due: d.due.map(r => [r.invoice, r.amount]), paid: d.paid.map(r => [r.invoice, r.amount, r.payDate]), accounts: d.accounts.map(a => a.holder), cols: d.cols.map(c => c[0]), html: segStatementHTML(d, true) }; });
-    assert.deepEqual([sheet.due, sheet.paid, sheet.accounts], [[['E001-900', 590]], [['E001-950', 300, '2026-12-15']], ['TITULAR PRUEBA SAC']]);
-    assert.deepEqual(sheet.cols, ['Fecha', 'Factura', 'Placa', 'Descripción']);
-    assert.match(sheet.html, /Pendiente de pago[\s\S]*S\/ 590\.00[\s\S]*Cancelado 15\/12\/2026[\s\S]*215-0000000-0-01[\s\S]*CCI 002-215-000000000001-11/);
-    assert.doesNotMatch(sheet.html, /200\.00|OTRO EMISOR|CUENTA MARCADA|EMISOR PRUEBA SAC · RUC 20000000002/);
+    const data = () => page.evaluate(() => { const d = segStatementData(); return { rows: d.rows.map(r => [r.n, r.invoice, r.amount, r.bonus, r.total, r.state, r.span]), accounts: d.accounts.map(a => a.holder), cols: d.cols.map(c => c[0]), due: d.dueTotal, sums: d.sums, html: segStatementHTML(d, true) }; });
+    let sheet = await data();
+    assert.deepEqual(sheet.cols, ['N°', 'FECHA', 'COTIZACION', 'COD', 'FACTURA', 'PLACA', 'DESCRIPCION DEL SERVICIO', 'IMPORTE', 'BONIFICACION', 'TOTAL A PAGAR', 'ESTADO']);
+    assert.deepEqual(sheet.rows, [[1, 'E001-900', 590, '', 590, 'PENDIENTE DE PAGO', 2], [2, 'E001-900', 100, '', 100, 'PENDIENTE DE PAGO', 0], [3, 'E001-950', 300, 100, 200, 'CANCELADO', 1]]);
+    assert.deepEqual([sheet.due, sheet.sums, sheet.accounts], [690, { amount: 990, bonus: 100, total: 890 }, ['TITULAR PRUEBA SAC', 'LEXSAN PRUEBA S.A.C.']]);
+    assert.match(sheet.html, /lexsan-r\.png[\s\S]*ESTADO DE CUENTA[\s\S]*ACTUALIZADO \. FECHA \d\d-\d\d-\d{4}[\s\S]*EMPRESA UNO SAC - 20999999991[\s\S]*rowspan="2">E001-900[\s\S]*MANTENIMIENTO DE INTERCOOLER[\s\S]*CANCELADO[\s\S]*TOTAL[\s\S]*PENDIENTE DE PAGO<\/td><td class="num">S\/ 690\.00[\s\S]*215-0000000-0-01[\s\S]*Cta\. de detracciones 00-000-000000/);
+    assert.doesNotMatch(sheet.html, /LEXSAN RADIADORES<|EMISOR PRUEBA SAC|OTRO EMISOR|CUENTA MARCADA|SANDRA PRUEBA|Cancelado desde|FECHA PAGO/);
+    // La tabla editable: corregir una celda, agregar y quitar filas cambia el documento, no el registro.
+    assert.equal(await page.locator('#seg-st-edit tbody tr').count(), 3);
+    await page.getByLabel('Importe 2').fill('120'); await page.getByLabel('Importe 2').dispatchEvent('change');
+    await page.getByRole('button', { name: '+ Agregar fila' }).click();
+    await page.getByLabel('DESCRIPCION DEL SERVICIO 4').fill('SERVICIO AGREGADO A MANO'); await page.getByLabel('Importe 4').fill('50'); await page.getByLabel('Importe 4').dispatchEvent('change');
+    await page.getByLabel('Estado 3').selectOption('PENDIENTE DE PAGO');
+    assert.match(await page.locator('.seg-st-foot').innerText(), /Pendiente de pago: S\/ 960\.00/);
+    assert.match(await page.locator('#seg-st-edit tfoot').innerText(), /TOTAL[\s\S]*S\/ 1,060\.00[\s\S]*S\/ 100\.00[\s\S]*S\/ 960\.00/);
+    await page.getByRole('button', { name: 'Quitar fila 4' }).click();
+    sheet = await data();
+    assert.deepEqual([sheet.rows.length, sheet.rows[1][2], sheet.due], [3, 120, 910]);
+    assert.equal(await page.evaluate(() => segGet(seg.edited.get('h6'), 'TOTAL')), 100);
+    // Cuenta de Sandra López.
+    await page.locator('#seg-st-payer').selectOption('sandra');
+    assert.deepEqual((await data()).accounts, ['SANDRA PRUEBA']);
+    await page.locator('#seg-st-payer').selectOption('sac');
+    // Se elige qué cuentas salen.
+    await page.locator('.seg-st-accounts label', { hasText: 'detracciones' }).locator('input').uncheck();
+    assert.deepEqual((await data()).accounts, ['TITULAR PRUEBA SAC']);
+    await page.locator('.seg-st-accounts label', { hasText: 'detracciones' }).locator('input').check();
     const [pngName, png] = await download('Estado de cuenta en imagen', 'seg-estado.png');
     assert.match(pngName, /^ESTADO DE CUENTA EMPRESA UNO SAC \d\d-\d\d-\d{4}\.png$/); assert.ok(png.startsWith('\x89PNG'));
     const [xlsxName, xlsx] = await download('Estado de cuenta en Excel', 'seg-estado.xlsx');
     assert.match(xlsxName, /\.xlsx$/); assert.ok(xlsx.startsWith('PK'));
-    assert.ok(['Estado de cuenta al', 'Pendiente de pago', 'Cancelado 15/12/2026', 'Cta. 215-0000000-0-01', '<v>590</v>', '<v>300</v>'].every(t => xlsx.includes(t)) && !xlsx.includes('<v>200</v>'));
+    assert.ok(['EMPRESA UNO SAC - 20999999991', 'DESCRIPCION DEL SERVICIO', 'TOTAL A PAGAR', 'BONIFICACION', 'PENDIENTE DE PAGO', 'ACTUALIZADO . FECHA', 'Cta. 215-0000000-0-01', '<v>590</v>', '<v>120</v>', 'H6-I6', 'SUM(J6:J8)', 'SUMIF(K6:K8', 'E6:E7', 'K6:K7', 'xl/media/logo.png', 'drawing1.xml'].every(t => xlsx.includes(t)));
     const [, statement] = await download('Estado de cuenta en PDF', 'seg-estado.pdf'); assert.ok(statement.startsWith('%PDF'));
-    // Con una fecha posterior al pago, lo cancelado ya no entra; lo pendiente siempre.
+    // PLACA y BONIFICACION son opcionales: al desmarcarlas salen del documento y del Excel, y se recuerda.
+    await page.locator('#seg-st-plate').uncheck(); await page.locator('#seg-st-bonus').uncheck();
+    assert.deepEqual(await page.evaluate(() => { const d = segStatementData(); return [d.cols.map(c => c[0]), /BONIFICACION|PLACA|XYZ-987/.test(segStatementHTML(d)), d.rows[2].total]; }),
+      [['N°', 'FECHA', 'COTIZACION', 'COD', 'FACTURA', 'DESCRIPCION DEL SERVICIO', 'IMPORTE', 'TOTAL A PAGAR', 'ESTADO'], false, 300]);
+    await page.locator('#seg-st-plate').check(); await page.locator('#seg-st-bonus').check();
+    // Con una fecha posterior al pago, lo cancelado ya no entra; lo pendiente siempre (y se vuelve a proponer desde el registro).
     await page.locator('#seg-st-from').fill('2026-12-20'); await page.locator('#seg-st-from').dispatchEvent('change');
-    assert.deepEqual(await page.evaluate(() => { const d = segStatementData(); return [d.due.length, d.paid.length]; }), [1, 0]);
-    await page.evaluate(() => { seg.edited.delete('h5'); db.quoteLibrary = null; segMerge(); segFocusRender(); });
+    assert.deepEqual(await page.evaluate(() => segStatementData().rows.map(r => [r.state, r.amount])), [['PENDIENTE DE PAGO', 590], ['PENDIENTE DE PAGO', 100]]);
+    await page.evaluate(() => { seg.edited.delete('h5'); seg.edited.delete('h6'); db.quoteLibrary = null; segMerge(); segFocusRender(); });
     await page.getByRole('button', { name: /^ABC-123/ }).click(); await page.getByRole('heading', { name: 'Placa ABC-123' }).waitFor();
     assert.equal(await page.locator('.seg-visit').count(), 1); assert.match(await page.locator('.seg-visit').innerText(), /MANTENIMIENTO DE RADIADOR/);
     await page.getByRole('button', { name: '← Volver' }).click(); await page.locator('.seg-table').waitFor();
