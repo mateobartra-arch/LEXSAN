@@ -42,6 +42,9 @@ function segSvcList(list) {
 }
 
 /* ---------- Taller: los técnicos ven qué servicios están activos ---------- */
+/* Apagado al publicar el 26/12/2026: Mateo pidió publicar solo el seguimiento. Para encenderlo, desplegar antes la regla
+   `workshop` de firestore.rules y poner esto en true. */
+let segShopOn = false;
 /* Pedido del 21/12/2026. Sin montos ni datos de cobro: los técnicos leen una copia aparte (workshop), nunca los servicios. */
 const segShopItem = x => ({ id: x.id, active: true, company: String(segName(x)), work: String(segGet(x, "DESCRIPCION")), plate: String(segGet(x, "PLACA")), code: String(segGet(x, "COD")), qty: String(segGet(x, "CANT")), since: String(segGet(x, "FECHA EMISION")), status: String(segGet(x, "ESTADO EQUIPO")), who: String(segGet(x, "RECEPCION")), quote: String(segGet(x, "PROFORMA / COTIZACION")), notes: String(segGet(x, "RECOMENDACION")) });
 const segShopKeys = ["active", "company", "work", "plate", "code", "qty", "since", "status", "who", "quote", "notes"];

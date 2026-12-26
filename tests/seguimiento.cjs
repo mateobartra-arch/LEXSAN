@@ -250,6 +250,9 @@ const fs = require('node:fs');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.screenshot({ path: 'test-results/seg-pendientes-movil.png', fullPage: true });
     await page.evaluate(() => { LexSession.user = { ...LexSession.user, role: 'tecnico' }; invNavigation(); });
+    // Con el Taller apagado (publicación del 26/12/2026) el técnico no ve ese menú.
+    assert.equal(await page.locator('.portal-nav').getByRole('button', { name: 'Taller', exact: true }).count(), 0);
+    await page.evaluate(() => { segShopOn = true; invNavigation(); });
     assert.equal(await page.locator('.portal-nav').getByRole('button', { name: 'Seguimiento' }).count(), 0);
     // El técnico ve «Taller»: los equipos activos, sin montos ni datos de cobro.
     await page.setViewportSize({ width: 1440, height: 900 });

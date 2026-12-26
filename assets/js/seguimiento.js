@@ -52,7 +52,7 @@ function segLoad() {
         }, reject);
       });
       // La copia del taller se mantiene desde la oficina (si las reglas aún no la permiten, solo queda en la consola).
-      seg.shopStop ||= LexStore.adapter.watchWorkshop(list => { seg.shop = new Map(list.map(d => [d.id, d])); seg.shopReady = true; segShopSync(); }, error => console.error(error));
+      if (segShopOn) seg.shopStop ||= LexStore.adapter.watchWorkshop(list => { seg.shop = new Map(list.map(d => [d.id, d])); seg.shopReady = true; segShopSync(); }, error => console.error(error));
     }
     segMerge();
   })().catch(error => { seg.loading = null; throw error; });
@@ -105,7 +105,7 @@ function segLeave() {
   seg.active = false; seg.draft = null; seg.pick = null; seg.focus = null; return true;
 }
 async function segRender() {
-  if (!invCanEdit()) return segShopRender();
+  if (!invCanEdit()) return segShopOn ? segShopRender() : invGo(true);
   invNavigation();
   const page = document.getElementById("page");
   if (!seg.loading) page.innerHTML = '<section class="inv seg"><h1>Seguimiento</h1><p>Cargando registros…</p></section>';
