@@ -15,8 +15,8 @@ const MODELO = "claude-haiku-5-5";
 
 const INSTRUCCION = `Lees comprobantes de compra peruanos (facturas, boletas) para el taller LEXSAN Radiadores.
 De la imagen extrae y responde SOLO un JSON válido, sin texto adicional, con esta forma:
-{"proveedor":"razón social del emisor","ruc":"RUC del emisor (11 dígitos)","numero":"serie-número, ej. F001-8272","fecha":"fecha de emisión AAAA-MM-DD","guia":"número de guía de remisión si aparece","lineas":[{"codigo":"código del producto en la factura","descripcion":"descripción tal como aparece","cantidad":1,"tipo":"Radiador|Intercooler|Tina|Insumo|Otro","vehiculo":"marca y modelo de camión si la descripción lo menciona, normalizado (ej. Kenworth T680, Volvo FH, International 9200)"}]}
-Reglas: lo ilegible o ausente va como "" (cantidad como 1). El emisor es quien COBRA, no LEXSAN (RUC 20614867443 es LEXSAN: nunca lo pongas como proveedor). "tipo" es Radiador o Intercooler para radiadores, panales e intercoolers; Insumo para soldadura, químicos o materiales; Otro para repuestos y lo demás. No inventes códigos ni cantidades.`;
+{"proveedor":"razón social del emisor","ruc":"RUC del emisor (11 dígitos)","numero":"serie-número, ej. F001-8272","fecha":"fecha de emisión AAAA-MM-DD","guia":"número de guía de remisión si aparece","comprador":"RUC del cliente (11 dígitos)","total":"importe total a pagar del comprobante, con IGV, solo el número","lineas":[{"codigo":"código del producto en la factura","descripcion":"descripción tal como aparece","cantidad":1,"precio":"precio unitario impreso","importe":"importe impreso de la línea","tipo":"Radiador|Intercooler|Tina|Insumo|Otro","vehiculo":"marca y modelo de camión si la descripción lo menciona, normalizado (ej. Kenworth T680, Volvo FH, International 9200)"}]}
+Reglas: lo ilegible o ausente va como "" (cantidad como 1). El emisor es quien COBRA, no LEXSAN (RUC 20614867443 es LEXSAN: nunca lo pongas como proveedor). "comprador" es a quién se le cobra. "cantidad" lleva sus decimales (4.35 galones). "precio" e "importe" van tal como están impresos, sin sumar ni quitar IGV, con punto decimal y sin símbolo de moneda; no los calcules si no aparecen. Incluye todas las líneas. "tipo" es Radiador o Intercooler para radiadores, panales e intercoolers; Insumo para soldadura, químicos o materiales; Otro para repuestos y lo demás. No inventes códigos ni cantidades.`;
 
 export default {
   async fetch(request, env) {
@@ -45,7 +45,7 @@ export default {
       headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "Content-Type": "application/json" },
       body: JSON.stringify({
         model: MODELO,
-        max_tokens: 1500,
+        max_tokens: 6000,
         system: INSTRUCCION,
         messages: [{ role: "user", content: [
           { type: "image", source: { type: "base64", media_type: "image/jpeg", data: imagen } },
@@ -62,16 +62,23 @@ export default {
     let datos;
     try { datos = JSON.parse(crudo ? crudo[0] : ""); } catch { return reply(502, { error: "El lector no entendió el comprobante." }); }
     const texto1 = (x, n) => String(x ?? "").slice(0, n);
+    const monto = x => { const n = Number(String(x ?? "").replace(/[^\d.-]/g, "")); return n > 0 && n < 1e7 ? n : 0; };
     return reply(200, {
       proveedor: texto1(datos.proveedor, 120).toUpperCase(),
       ruc: /^\d{11}$/.test(datos.ruc) && datos.ruc !== "20614867443" ? datos.ruc : "",
       numero: texto1(datos.numero, 20).toUpperCase(),
       fecha: /^\d{4}-\d{2}-\d{2}$/.test(datos.fecha) ? datos.fecha : "",
       guia: texto1(datos.guia, 30).toUpperCase(),
-      lineas: (Array.isArray(datos.lineas) ? datos.lineas : []).slice(0, 20).map(l => ({
+      comprador: /^\d{11}$/.test(datos.comprador) ? String(datos.comprador) : "",
+      total: monto(datos.total),
+      lineas: (Array.isArray(datos.lineas) ? datos.lineas : []).slice(0, 60).map(l => ({
         codigo: texto1(l.codigo, 60).toUpperCase(),
         descripcion: texto1(l.descripcion, 160),
         cantidad: Math.max(1, Math.min(999, Math.round(Number(l.cantidad) || 1))),
+        // Para la sección Compras: cantidad con decimales y montos impresos.
+        cantidadExacta: monto(l.cantidad) || 1,
+        precio: monto(l.precio),
+        importe: monto(l.importe),
         tipo: ["Radiador", "Intercooler", "Tina", "Insumo"].includes(l.tipo) ? l.tipo : "Otro",
         vehiculo: texto1(l.vehiculo, 160),
       })),

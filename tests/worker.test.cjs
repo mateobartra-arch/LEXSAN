@@ -36,7 +36,7 @@ test.before(async () => {
       const body = JSON.parse(init.body);
       assert.equal(body.model, "claude-haiku-5-5");
       assert.equal(body.messages[0].content[0].source.data, "aW1hZ2Vu");
-      return new Response(JSON.stringify({ content: [{ type: "text", text: 'Claro: {"proveedor":"julio truck sac","ruc":"20601887861","numero":"f001-109307","fecha":"2026-12-02","guia":"","lineas":[{"codigo":"h5406","descripcion":"RADIADOR KENWORTH T680","cantidad":"2.4","tipo":"Radiador","vehiculo":"Kenworth T680"},{"codigo":"x","descripcion":"d","cantidad":1,"tipo":"inventado","vehiculo":""}]}' }] }));
+      return new Response(JSON.stringify({ content: [{ type: "text", text: 'Claro: {"proveedor":"julio truck sac","ruc":"20601887861","numero":"f001-109307","fecha":"2026-12-02","guia":"","comprador":"10123456789","total":"3,541.42","lineas":[{"codigo":"h5406","descripcion":"RADIADOR KENWORTH T680","cantidad":"2.4","precio":"1,250.50","importe":"S/ 3001.20","tipo":"Radiador","vehiculo":"Kenworth T680"},{"codigo":"x","descripcion":"d","cantidad":1,"tipo":"inventado","vehiculo":""}]}' }] }));
     }
     return real(url, init);
   };
@@ -68,6 +68,9 @@ test("con sesión válida lee el comprobante y limpia la respuesta", async () =>
   assert.equal(datos.proveedor, "JULIO TRUCK SAC");
   assert.equal(datos.numero, "F001-109307");
   assert.deepEqual(datos.lineas.map(l => [l.codigo, l.cantidad, l.tipo]), [["H5406", 2, "Radiador"], ["X", 1, "Otro"]]);
+  // Datos para la sección Compras.
+  assert.equal(datos.comprador, "10123456789"); assert.equal(datos.total, 3541.42);
+  assert.deepEqual(datos.lineas.map(l => [l.cantidadExacta, l.precio, l.importe]), [[2.4, 1250.5, 3001.2], [1, 0, 0]]);
 });
 
 test("nunca acepta a LEXSAN como proveedor de sí mismo", async () => {

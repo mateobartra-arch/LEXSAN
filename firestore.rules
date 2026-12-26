@@ -70,6 +70,16 @@ service cloud.firestore {
     && request.resource.data.keys().hasOnly(['id','active','company','work','plate','code','qty','since','status','who','quote','notes','updatedBy','updatedAt'])
     && request.resource.data.id == id && request.resource.data.active is bool
     && request.resource.data.updatedBy == request.auth.uid && request.resource.data.updatedAt == request.time;
+  }
+  // Compras: las 20 columnas de la hoja en v; b es quién compra.
+  match /organizations/{org}/purchases/{id} {
+   function validPurchase() {
+    let p = request.resource.data.payload;
+    return p.keys().hasOnly(['id','b','v','at','n','ruc','doc']) && p.id == id && p.b in ['alex','lexsan'] && p.v is list && p.v.size() == 20;
+   }
+   allow read: if office(org);
+   allow create: if office(org) && createVersion() && validPurchase();
+   allow update: if office(org) && nextVersion() && validPurchase();
    allow delete: if false;
   }
   match /organizations/{org}/expenses/{id} {

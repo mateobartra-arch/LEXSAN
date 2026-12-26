@@ -172,6 +172,27 @@ export async function createFirebaseAdapter(config) {
       }
     },
     // Seguimiento de servicios. El historial es un solo documento comprimido; lo nuevo y lo editado va en services.
+    // Compras: un documento por línea, con control de revisiones.
+    watchPurchases(receive, onError) {
+      return onSnapshot(collection(firestore, prefix + "/purchases"), snapshot => {
+        if (!snapshot.metadata.fromCache) receive(snapshot.docChanges().filter(c => c.type !== "removed").map(c => c.doc.data()));
+      }, onError);
+    },
+    // Todas las líneas de una factura se guardan juntas, o ninguna.
+    async savePurchases(list) {
+      try {
+        await runTransaction(firestore, async tx => {
+          const refs = list.map(({ payload }) => doc(firestore, prefix + "/purchases/" + payload.id));
+          const current = await Promise.all(refs.map(ref => tx.get(ref)));
+          current.forEach((snapshot, i) => { if ((snapshot.exists() ? snapshot.data().revision : 0) !== list[i].revision) throw Error("Otro usuario modificó esta compra. Vuelve a la lista y ábrela de nuevo."); });
+          list.forEach(({ payload, revision }, i) => tx.set(refs[i], { payload, revision: revision + 1, updatedBy: auth.currentUser.uid, updatedAt: serverTimestamp() }));
+        });
+      } catch (error) {
+        if (!error.code) throw error;
+        console.error(error);
+        throw Error(error.code === "permission-denied" ? "Firebase no permitió guardar la compra." : "No se pudo guardar. Revisa la conexión e inténtalo de nuevo.");
+      }
+    },
     async serviceHistory() {
       const snapshot = await getDoc(doc(firestore, prefix + "/serviceHistory/base"));
       if (!snapshot.exists()) return null;
