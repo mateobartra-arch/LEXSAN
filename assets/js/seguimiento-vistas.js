@@ -11,6 +11,84 @@ const segName = x => segGet(x, "EMPRESA") || segWho(x);
 
 function segView(view) { seg.view = view; seg.tab = "all"; seg.limit = 100; segRender(); window.scrollTo(0, 0); }
 
+/* ---------- Servicios: lo primero que se ve ---------- */
+/* Pedido del 21/12/2026: el primer filtro es la empresa y luego si deben, ya pagaron o la cotización aún no se registró. */
+const segPays = { due: "Deben", paid: "Pagado", none: "No registrado", all: "Todos" };
+// Cotizaciones del portal que todavía no tienen su ficha en Seguimiento.
+const segUnregistered = () => (typeof db === "object" && db.tickets || []).filter(t => t.quote?.number && !t.report && !segMatch(t)).sort((a, b) => segQuoteDate(b).localeCompare(segQuoteDate(a)));
+function segSvcFilters() {
+  const names = new Set(seg.rows.filter(x => !x.skip).map(segName)); for (const t of segUnregistered()) if (czCompany(t)) names.add(czCompany(t).toUpperCase());
+  return `<div class="seg-svc-filters"><label class="seg-svc-co"><b>Empresa</b><span><input id="seg-co" list="seg-co-list" placeholder="Escribe la empresa… (también sirve placa, factura o cotización)" value="${esc(seg.co)}" oninput="seg.co=this.value;seg.limit=100;segList()" autocomplete="off"><button type="button" class="seg-co-x" id="seg-co-x" aria-label="Quitar empresa" onclick="seg.co='';document.getElementById('seg-co').value='';segList();document.getElementById('seg-co').focus()" ${seg.co ? "" : "hidden"}>×</button></span><datalist id="seg-co-list">${[...names].sort().map(n => `<option value="${esc(n)}"></option>`).join("")}</datalist></label>
+    <div class="seg-pays" role="group" aria-label="Estado de pago" id="seg-pays"></div></div>`;
+}
+function segSvcList(list) {
+  document.getElementById("seg-count").textContent = "Elige la empresa y mira qué deben, qué pagaron y qué falta registrar.";
+  const words = segFold(seg.co).split(/\s+/).filter(Boolean), hit = text => words.every(w => text.includes(w));
+  const rows = seg.rows.filter(x => !x.skip && hit(x.find + " " + segFold(segName(x))));
+  const quotes = segUnregistered().filter(t => hit(segFold([t.quote.number, czClientLabel(t), czPerson(t), t.equipment, t.serial].join(" "))));
+  const groups = { due: rows.filter(x => !x.r && segOwes(x)), paid: rows.filter(x => /^CANCELADO/.test(segGet(x, "ESTADO"))), none: quotes, all: rows };
+  const money = { due: groups.due.reduce((n, x) => n + segCounted(x), 0), paid: groups.paid.reduce((n, x) => n + segCounted(x), 0) };
+  document.getElementById("seg-co-x").hidden = !seg.co;
+  document.getElementById("seg-pays").innerHTML = Object.entries(segPays).map(([k, label]) => `<button class="seg-pay seg-pay-${k}" aria-pressed="${seg.pay === k}" onclick="seg.pay='${k}';seg.limit=100;segList()"><b>${label}</b><span>${boardCount(groups[k].length)} ${k === "none" ? (groups[k].length === 1 ? "cotización" : "cotizaciones") : groups[k].length === 1 ? "servicio" : "servicios"}</span>${money[k] ? `<em>${czMoney(money[k])}</em>` : ""}</button>`).join("");
+  const age = x => segAge(x) ?? -1, items = seg.pay === "due" ? [...groups.due].sort((a, b) => age(b) - age(a)) : groups[seg.pay], shown = items.slice(0, seg.limit);
+  // Si lo escrito es una sola empresa, se ofrece su ficha con el estado de cuenta.
+  const keys = new Set(rows.map(boardKey)), one = seg.co && keys.size === 1 ? rows[0] : null;
+  const head = one ? `<div class="seg-svc-co-head"><b>${esc(segName(one))}</b><span>${money.due ? "Debe " + czMoney(money.due) : "No debe nada"}</span><button class="button outline" onclick="segOpen('empresa',${esc(JSON.stringify(boardKey(one)))})">Ver empresa y estado de cuenta</button></div>` : "";
+  const state = x => segOwes(x) ? `<i class="seg-badge due">Debe · ${segDays(segAge(x))}</i>` : /^CANCELADO/.test(segGet(x, "ESTADO")) ? `<i class="seg-badge paid">Pagado${segGet(x, "FECHA PAGO") ? " " + esc(segShow(x, "FECHA PAGO")) : ""}</i>` : segGet(x, "ESTADO") ? `<i class="seg-badge">${esc(segGet(x, "ESTADO"))}</i>` : "";
+  const card = x => `<button class="seg-svc-item" onclick="segEdit('${esc(x.id)}')"><span class="seg-svc-date">${segGet(x, "FECHA EMISION") ? esc(segShow(x, "FECHA EMISION")) : "Sin fecha"}</span><span class="seg-svc-main"><b>${esc(segName(x))}</b><small>${esc([segGet(x, "DESCRIPCION"), segGet(x, "PLACA"), segInvoice(x) ? segGet(x, "N° FACTURA") : "", segGet(x, "PROFORMA / COTIZACION") && "Cot. " + segGet(x, "PROFORMA / COTIZACION")].filter(Boolean).join(" · ") || "Sin descripción")}</small></span>${state(x)}<span class="seg-svc-money">${segAmount(x) ? czMoney(segAmount(x)) : ""}</span></button>`;
+  const quote = t => { const total = calc(t), base = t.quote.presentation === "base"; return `<button class="seg-svc-item" onclick="segFromQuote(${t.id})"><span class="seg-svc-date">${segQuoteDate(t) ? czDate(segQuoteDate(t)) : "Sin fecha"}</span><span class="seg-svc-main"><b>${esc(czClientLabel(t).toUpperCase())}</b><small>${esc(["Cot. " + t.quote.number, t.equipment, t.serial].filter(Boolean).join(" · "))}</small></span><i class="seg-badge none">Registrar →</i><span class="seg-svc-money">${czMoney(base ? total.base : total.gross)}</span></button>`; };
+  const note = { due: "Primero lo más antiguo. Toca un servicio para abrir su ficha.", paid: "Lo ya cobrado, del más reciente al más antiguo.", none: "Cotizaciones del portal que aún no tienen ficha. Tócala cuando el cliente apruebe y sus datos pasan solos.", all: "Todos los servicios registrados." }[seg.pay];
+  list.innerHTML = `${head}<p class="seg-svc-note">${note}</p>${shown.length ? `<div class="seg-svcs">${shown.map(seg.pay === "none" ? quote : card).join("")}</div>` : `<p class="cz-empty">${seg.co ? "Nada aquí para «" + esc(seg.co) + "»." : "Nada aquí."}</p>`}${items.length > shown.length ? `<button class="button outline seg-more" onclick="seg.limit+=100;segList()">Ver más (${boardCount(items.length - shown.length)})</button>` : ""}`;
+}
+
+/* ---------- Taller: los técnicos ven qué servicios están activos ---------- */
+/* Apagado al publicar el 26/12/2026: Mateo pidió publicar solo el seguimiento. Para encenderlo, desplegar antes la regla
+   `workshop` de firestore.rules y poner esto en true. */
+let segShopOn = false;
+/* Pedido del 21/12/2026. Sin montos ni datos de cobro: los técnicos leen una copia aparte (workshop), nunca los servicios. */
+const segShopItem = x => ({ id: x.id, active: true, company: String(segName(x)), work: String(segGet(x, "DESCRIPCION")), plate: String(segGet(x, "PLACA")), code: String(segGet(x, "COD")), qty: String(segGet(x, "CANT")), since: String(segGet(x, "FECHA EMISION")), status: String(segGet(x, "ESTADO EQUIPO")), who: String(segGet(x, "RECEPCION")), quote: String(segGet(x, "PROFORMA / COTIZACION")), notes: String(segGet(x, "RECOMENDACION")) });
+const segShopKeys = ["active", "company", "work", "plate", "code", "qty", "since", "status", "who", "quote", "notes"];
+const segShopNow = () => seg.rows.filter(x => !x.skip && segIn.shop(x));
+/* Desde la oficina: escribe solo lo que cambió y pasa a inactivo lo que ya salió del taller. */
+function segShopSync() {
+  if (!seg.shopReady || !invCanEdit() || LexStore.mode === "local" || seg.shopBusy) return;
+  clearTimeout(seg.shopTimer);
+  seg.shopTimer = setTimeout(async () => {
+    const want = new Map(segShopNow().map(x => [x.id, segShopItem(x)])), writes = [];
+    for (const [id, item] of want) { const old = seg.shop.get(id); if (!old || segShopKeys.some(k => old[k] !== item[k])) writes.push(item); }
+    for (const [id, old] of seg.shop) if (old.active && !want.has(id)) writes.push({ ...Object.fromEntries(segShopKeys.map(k => [k, old[k] ?? ""])), id, active: false });
+    if (!writes.length) return;
+    seg.shopBusy = true;
+    try { for (const item of writes) { await LexStore.adapter.saveWorkshop(item); seg.shop.set(item.id, item); } } catch (error) { console.error(error); }
+    finally { seg.shopBusy = false; }
+  }, 1500);
+}
+async function segShopRender() {
+  invNavigation();
+  const page = document.getElementById("page");
+  page.innerHTML = `<section class="inv seg seg-shop"><div class="inv-head"><div><h1>Equipos en taller</h1><p id="seg-count">Cargando…</p></div></div>
+    <div class="seg-svc-filters"><label class="seg-svc-co"><b>Buscar</b><span><input id="seg-shop-find" placeholder="Empresa, placa, código o trabajo" value="${esc(seg.shopFind || "")}" oninput="seg.shopFind=this.value;segShopList()" autocomplete="off"></span></label></div><div id="seg-list"></div></section>`;
+  if (LexStore.mode === "local") {
+    try { await segLoad(); } catch { return; }
+    seg.shop = new Map(segShopNow().map(x => [x.id, segShopItem(x)]));
+  } else if (!seg.shopStop) {
+    seg.shopStop = LexStore.adapter.watchWorkshop(list => { seg.shop = new Map(list.map(d => [d.id, d])); if (seg.active) segShopList(); }, error => {
+      console.error(error); const count = document.getElementById("seg-count"); if (count) count.textContent = "No se pudo cargar el taller. Revisa la conexión.";
+    });
+    return;
+  }
+  segShopList();
+}
+function segShopList() {
+  const list = document.getElementById("seg-list"); if (!list || !seg.shop) return;
+  const words = segFold(seg.shopFind || "").split(/\s+/).filter(Boolean), today = Date.parse(iso());
+  const days = d => /^\d{4}-\d\d-\d\d$/.test(d) ? Math.max(0, Math.floor((today - Date.parse(d)) / 864e5)) : null;
+  const items = [...seg.shop.values()].filter(t => t.active && words.every(w => segFold([t.company, t.work, t.plate, t.code, t.quote, t.who].join(" ")).includes(w))).sort((a, b) => (days(b.since) ?? -1) - (days(a.since) ?? -1));
+  const total = [...seg.shop.values()].filter(t => t.active).length;
+  document.getElementById("seg-count").textContent = `${boardCount(total)} ${total === 1 ? "equipo activo" : "equipos activos"}. Primero los que llevan más tiempo.`;
+  list.innerHTML = items.length ? `<div class="seg-svcs">${items.map(t => `<div class="seg-svc-item seg-shop-item"><span class="seg-svc-date">${t.since ? czDate(t.since) : "Sin fecha"}<b>${segDays(days(t.since))}</b></span><span class="seg-svc-main"><b>${esc(t.company || "Sin empresa")}</b><span class="seg-shop-work">${esc(t.work || "Sin descripción")}</span><small>${esc([t.plate && "Placa " + t.plate, t.code && "Cód. " + t.code, t.qty && t.qty !== "1" && "Cant. " + t.qty, t.quote && "Cot. " + t.quote, t.who && "Lo trajo " + t.who].filter(Boolean).join(" · "))}</small>${t.notes ? `<small class="seg-shop-notes">${esc(t.notes)}</small>` : ""}</span>${t.status ? `<i class="seg-badge">${esc(t.status)}</i>` : ""}</div>`).join("")}</div>` : `<p class="cz-empty">${total ? "Nada con esa búsqueda." : "No hay equipos en taller."}</p>`;
+}
+
 /* ---------- Pendientes ---------- */
 function segTodo(list, found) {
   document.getElementById("seg-count").textContent = "Lo que falta atender. Toca una tarjeta para ver su lista y un registro para abrir su ficha.";
@@ -353,20 +431,21 @@ function segExcel() {
   pdfDownload(new Blob([segXlsx(rows)], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), name);
   toast(`Excel descargado con ${boardCount(rows.length)} registros.`);
 }
-function segXlsx(rows) {
+/* Sirve también para otra tabla con las mismas filas { v } (Compras). */
+function segXlsx(rows, { columns, dates, amounts, long, name } = { columns: segColumns, dates: segDates, amounts: segAmounts, long: segLong, name: "Seguimiento" }) {
   const text = s => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const letter = i => { let s = ""; for (i++; i; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + (i - 1) % 26) + s; return s; };
   const day = d => (Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) - Date.UTC(1899, 11, 30)) / 864e5;
   const cell = (value, r, i) => {
-    const c = segColumns[i], ref = letter(i) + r;
+    const c = columns[i], ref = letter(i) + r;
     if (value === "" || value == null) return "";
-    if (r > 1 && segDates.has(c) && /^\d{4}-\d\d-\d\d$/.test(value)) return `<c r="${ref}" s="2"><v>${day(value)}</v></c>`;
-    if (r > 1 && typeof value === "number") return `<c r="${ref}" s="${segAmounts.has(c) ? 3 : 0}"><v>${value}</v></c>`;
+    if (r > 1 && dates.has(c) && /^\d{4}-\d\d-\d\d$/.test(value)) return `<c r="${ref}" s="2"><v>${day(value)}</v></c>`;
+    if (r > 1 && typeof value === "number") return `<c r="${ref}" s="${amounts.has(c) ? 3 : 0}"><v>${value}</v></c>`;
     return `<c r="${ref}" t="inlineStr"${r === 1 ? ' s="1"' : ""}><is><t xml:space="preserve">${text(value)}</t></is></c>`;
   };
-  const last = letter(segColumns.length - 1) + (rows.length + 1), width = c => segLong.has(c) ? 45 : c === "EMPRESA" ? 34 : segDates.has(c) ? 13 : segAmounts.has(c) ? 14 : Math.max(10, Math.min(24, c.length + 3));
-  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:${last}"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${segColumns.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${width(c)}" customWidth="1"/>`).join("")}</cols><sheetData>${[segColumns, ...rows.map(x => x.v)].map((v, r) => `<row r="${r + 1}">${segColumns.map((_, i) => cell(v[i], r + 1, i)).join("")}</row>`).join("")}</sheetData><autoFilter ref="A1:${last}"/></worksheet>`;
-  return segBook(sheet, '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFDE7DA"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>', "Seguimiento", `<definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">Seguimiento!$A$1:$${letter(segColumns.length - 1)}$${rows.length + 1}</definedName></definedNames>`);
+  const last = letter(columns.length - 1) + (rows.length + 1), width = c => long.has(c) ? 45 : c === "EMPRESA" ? 34 : dates.has(c) ? 13 : amounts.has(c) ? 14 : Math.max(10, Math.min(24, c.length + 3));
+  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:${last}"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${columns.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${width(c)}" customWidth="1"/>`).join("")}</cols><sheetData>${[columns, ...rows.map(x => x.v)].map((v, r) => `<row r="${r + 1}">${columns.map((_, i) => cell(v[i], r + 1, i)).join("")}</row>`).join("")}</sheetData><autoFilter ref="A1:${last}"/></worksheet>`;
+  return segBook(sheet, '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFDE7DA"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>', name, `<definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">${name}!$A$1:$${letter(columns.length - 1)}$${rows.length + 1}</definedName></definedNames>`);
 }
 /* Arma el .xlsx de una sola hoja. */
 function segBook(sheet, styles, name, defined = "", extra = { files: {}, types: "" }) {

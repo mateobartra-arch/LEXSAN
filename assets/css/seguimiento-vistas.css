@@ -147,6 +147,53 @@
 .seg-selbar .button { background: transparent; color: #fff; border-color: #ffffff66; }
 @media (max-width: 760px) { .seg-co-rows { margin-left: 8px; } }
 
+/* Servicios (21/12/2026): empresa primero y luego Deben / Pagado / No registrado. */
+.seg-svc-filters { display: grid; gap: 14px; margin-bottom: 18px; padding: 18px; background: #fff; border: 1px solid #e2e8ee; border-radius: 14px; }
+.seg-svc-co { display: grid; gap: 6px; }
+.seg-svc-co b { font-size: 15px; color: #17232f; }
+.seg-svc-co span { position: relative; display: block; }
+.seg .seg-svc-co input { width: 100%; min-height: 52px; padding-right: 48px; font-size: 17px; }
+.seg-co-x { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; border: 0; border-radius: 50%; background: #eef1f4; font-size: 20px; color: #526373; cursor: pointer; }
+.seg-pays { display: grid; grid-template-columns: repeat(3, 1fr) .7fr; gap: 10px; }
+.seg-pay { display: grid; gap: 2px; padding: 12px 16px; border: 1px solid #d9e0e7; border-radius: 12px; background: #fff; font: inherit; text-align: left; color: #37495a; cursor: pointer; }
+.seg-pay b { font-size: 16px; color: #17232f; }
+.seg-pay span { font-size: 13px; }
+.seg-pay em { font-style: normal; font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; }
+.seg-pay:hover { border-color: #e87843; }
+.seg-pay[aria-pressed=true] { border-color: #17232f; box-shadow: 0 0 0 2px #17232f inset; }
+.seg-pay-due em { color: #b23d0c; }
+.seg-pay-paid em { color: #206148; }
+.seg-svc-co-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 10px; padding: 14px 18px; background: #fff; border: 1px solid #e2e8ee; border-left: 5px solid var(--orange); border-radius: 12px; }
+.seg-svc-co-head b { font-size: 17px; }
+.seg-svc-co-head span { color: #9a3c1b; font-weight: 650; }
+.seg-svc-co-head .button { margin-left: auto; }
+.seg-svc-note { margin: 0 0 10px; font-size: 13px; color: #657586; }
+.seg-svcs { display: grid; gap: 8px; }
+.seg-svc-item { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto 120px; align-items: center; gap: 14px; width: 100%; padding: 12px 16px; border: 1px solid #e2e8ee; border-radius: 12px; background: #fff; font: inherit; font-size: 14px; text-align: left; color: #182b3c; cursor: pointer; }
+.seg-svc-item:hover, .seg-svc-item:focus-visible { border-color: #e87843; outline: none; }
+.seg-svc-date { font-size: 13px; color: #657586; }
+.seg-svc-main b { display: block; }
+.seg-svc-main small { display: block; margin-top: 2px; font-size: 12.5px; color: #657586; overflow-wrap: anywhere; }
+.seg-svc-money { text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }
+.seg-badge { padding: 3px 9px; border-radius: 6px; background: #eef3f7; font-style: normal; font-weight: 600; font-size: 12px; white-space: nowrap; }
+.seg-badge.due { background: #fff0e7; color: #9a3c1b; }
+.seg-badge.paid { background: #eaf5ef; color: #206148; }
+.seg-badge.none { background: #17232f; color: #fff; }
+@media (max-width: 760px) {
+  .seg-pays { grid-template-columns: 1fr 1fr; }
+  .seg-svc-item { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; }
+  .seg-svc-date { grid-column: 1 / -1; }
+  .seg-svc-co-head .button { margin-left: 0; width: 100%; }
+}
+@media (max-width: 760px) { .seg-switch { display: flex; max-width: 100%; overflow-x: auto; } .seg-switch button { flex: none; padding: 7px 10px; } }
+
+/* Taller (21/12/2026): vista de los técnicos, sin montos. */
+.seg-shop-item { grid-template-columns: 110px minmax(0, 1fr) auto; cursor: default; }
+.seg-shop-item:hover { border-color: #e2e8ee; }
+.seg-shop-item .seg-svc-date b { display: block; margin-top: 2px; font-size: 14px; color: #9a3c1b; }
+.seg-shop-work { display: block; margin-top: 2px; font-size: 15px; color: #17232f; }
+.seg-shop-notes { font-style: italic; }
+@media (max-width: 760px) { .seg-shop-item { grid-template-columns: minmax(0, 1fr) auto; } }
 /* Estado de cuenta con las columnas del Excel de cobro (23/12/2026): hoja ancha (A4 echada). */
 .cz-export.seg-export { width: 1123px; }
 .sheet.seg-sheet { width: 1123px; min-height: 794px; padding: 40px 44px; }
