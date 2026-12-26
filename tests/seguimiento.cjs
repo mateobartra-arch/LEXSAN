@@ -27,7 +27,17 @@ const fs = require('node:fs');
     const cell = (r, name) => page.locator('.seg-table .seg-item').nth(r).locator('td').nth(C.indexOf(name)).innerText();
 
     // Al entrar se ven los pendientes. No cuentan los repetidos ni los antiguos por revisar.
-    await nav('Seguimiento'); await page.locator('.seg-todos').waitFor();
+    // Al entrar se ve Servicios: primero la empresa y luego Deben / Pagado / No registrado.
+    await nav('Seguimiento'); await page.locator('.seg-svc-filters').waitFor();
+    assert.match(await page.locator('.seg-pay[aria-pressed=true]').innerText(), /Deben[\s\S]*1 servicio[\s\S]*S\/ 590\.00/);
+    assert.equal(await page.locator('.seg-svc-item').count(), 1);
+    await page.locator('#seg-co').fill('empresa uno');
+    assert.match(await page.locator('.seg-svc-co-head').innerText(), /EMPRESA UNO SAC[\s\S]*Debe S\/ 590\.00/);
+    await page.locator('.seg-pay-paid').click(); assert.match(await page.locator('.seg-svc-note').innerText(), /cobrado/);
+    await page.locator('.seg-pay-none').click(); assert.match(await page.locator('.seg-pay-none').innerText(), /cotizaci/);
+    await page.screenshot({ path: 'test-results/seg-servicios.png', fullPage: true });
+    await page.locator('#seg-co-x').click(); await page.locator('.seg-pay-due').click();
+    await page.getByRole('button', { name: 'Pendientes', exact: true }).click(); await page.locator('.seg-todos').waitFor();
     assert.deepEqual(await page.locator('.seg-tile b').allInnerTexts(), ['1', '0', '0', '1']);
     // Al entrar se ve la primera tarjeta con pendientes; al pulsar otra, su lista la reemplaza.
     assert.match(await page.locator('.seg-todo-box h2').innerText(), /Equipos en taller/);
@@ -174,8 +184,16 @@ const fs = require('node:fs');
     const open = () => page.locator('.seg-table .seg-item').first().locator('td').nth(C.indexOf('DESCRIPCION')).click();
     await open();
     assert.equal(await page.locator('.seg-form [id^="seg-"]:is(input,textarea)').count(), 34);
+    // Ficha: arriba la empresa y el total; «¿En qué va?» resalta el siguiente paso (entrega) y marca la factura sin enviar.
+    assert.match(await page.locator('.seg-hero').innerText(), /EMPRESA UNO SAC[\s\S]*MANTENIMIENTO DE RADIADOR[\s\S]*Placa ABC-123[\s\S]*S\/ 590\.00/);
+    assert.equal(await page.locator('.seg-step.next').getAttribute('id'), 'seg-step-entrega');
+    assert.match(await page.locator('#seg-step-factura').getAttribute('class'), /half/);
+    assert.match(await page.locator('#seg-say-factura').innerText(), /E001-900 · falta enviarla/);
+    await page.screenshot({ path: 'test-results/seg-ficha.png', fullPage: true });
     await page.getByRole('button', { name: 'Pagado hoy' }).click(); await field('MEDIO PAGO').fill('yape');
     await page.getByRole('button', { name: 'Entregado hoy' }).click();
+    assert.match(await page.locator('#seg-step-pago').getAttribute('class'), /done/);
+    assert.match(await page.locator('#seg-say-pago').innerText(), /Pagado el .* · YAPE/);
     page.once('dialog', d => d.dismiss()); await nav('Inventario');
     assert.equal(await field('MEDIO PAGO').inputValue(), 'yape');
     await page.getByRole('button', { name: 'Guardar', exact: true }).click();
@@ -195,6 +213,7 @@ const fs = require('node:fs');
     await field('EMPRESA').fill('empresa uno sac'); await field('EMPRESA').press('Tab');
     assert.deepEqual([await field('RUC').inputValue(), await field('CUENTA').inputValue()], ['20999999991', 'EMPRESA UNO']);
     await field('SUBTOTAL SIN IGV').pressSequentially('1,500'); assert.equal(await field('TOTAL').inputValue(), '1770');
+    await page.locator('#seg-others summary').click();
     await field('PRECIO').fill('abc'); await page.getByRole('button', { name: 'Guardar', exact: true }).click();
     assert.match(await page.locator('#seg-error').innerText(), /PRECIO/);
     await field('PRECIO').fill(''); await page.getByRole('button', { name: 'Guardar', exact: true }).click();
@@ -231,7 +250,20 @@ const fs = require('node:fs');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.screenshot({ path: 'test-results/seg-pendientes-movil.png', fullPage: true });
     await page.evaluate(() => { LexSession.user = { ...LexSession.user, role: 'tecnico' }; invNavigation(); });
+    // Con el Taller apagado (publicación del 26/12/2026) el técnico no ve ese menú.
+    assert.equal(await page.locator('.portal-nav').getByRole('button', { name: 'Taller', exact: true }).count(), 0);
+    await page.evaluate(() => { segShopOn = true; invNavigation(); });
     assert.equal(await page.locator('.portal-nav').getByRole('button', { name: 'Seguimiento' }).count(), 0);
+    // El técnico ve «Taller»: los equipos activos, sin montos ni datos de cobro.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.locator('.portal-nav').getByRole('button', { name: 'Taller', exact: true }).click(); await page.getByRole('heading', { name: 'Equipos en taller' }).waitFor();
+    // En taller quedan el registro nuevo y el que vino de la cotización (el primero ya se entregó).
+    await page.locator('.seg-shop-item').first().waitFor(); assert.equal(await page.locator('.seg-shop-item').count(), 2);
+    const shop = await page.locator('#seg-list').innerText();
+    assert.match(shop, /EMPRESA UNO SAC/); assert.match(shop, /Cot\. /); assert.doesNotMatch(shop, /S\/|1,770|P\.PAGO/);
+    await page.locator('#seg-shop-find').fill('zzz'); assert.equal(await page.locator('.seg-shop-item').count(), 0);
+    await page.locator('#seg-shop-find').fill('empresa uno'); assert.equal(await page.locator('.seg-shop-item').count(), 1);
+    await page.screenshot({ path: 'test-results/seg-taller.png' });
     assert.deepEqual(errors, []);
     console.log('PASS: seguimiento con 34 columnas, pestañas, búsqueda, ficha, pago, entrega y paso desde cotización.');
   } finally { await browser.close(); }

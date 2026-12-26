@@ -62,6 +62,15 @@ service cloud.firestore {
    allow update: if office(org) && nextVersion() && validSupplier();
    allow delete: if false;
   }
+  // Taller: copia sin montos de los equipos en taller, para que los técnicos vean los servicios activos.
+  // La escribe la oficina al cargar o guardar Seguimiento; no se borra: al entregarse pasa a active false.
+  match /organizations/{org}/workshop/{id} {
+   allow read: if allowed(org);
+   allow create, update: if office(org)
+    && request.resource.data.keys().hasOnly(['id','active','company','work','plate','code','qty','since','status','who','quote','notes','updatedBy','updatedAt'])
+    && request.resource.data.id == id && request.resource.data.active is bool
+    && request.resource.data.updatedBy == request.auth.uid && request.resource.data.updatedAt == request.time;
+  }
   // Compras: las 20 columnas de la hoja en v; b es quién compra.
   match /organizations/{org}/purchases/{id} {
    function validPurchase() {
