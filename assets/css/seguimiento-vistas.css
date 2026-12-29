@@ -247,3 +247,25 @@
 .seg-sheet header.seg-st-head { gap: 18px; }
 .seg-sheet header.seg-st-head div b { font-size: 26px; letter-spacing: .5px; color: #1b1d1f; }
 .seg-sheet header.seg-st-head small { display: block; margin-top: 4px; font-size: 13px; font-weight: 700; color: #37495a; }
+
+/* Hojas y tabla que se llena directo (29/12/2026). */
+.seg-sheets { margin-bottom: 14px; }
+.seg .seg-sheets button { min-height: 44px; padding: 9px 18px; font-size: 15px; }
+.seg-grid-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; }
+.seg-grid-bar .seg-svc-note { flex: 1 1 240px; margin: 0; }
+.seg .seg-grid-bar select { width: auto; font-size: 14px; }
+.seg-grid td { min-width: 96px; border-right: 1px solid #edf0f4; }
+.seg-grid td[data-c] { height: 40px; cursor: text; }
+.seg-grid td[data-c]:hover { background: #fff8f4; }
+.seg-grid td[data-c]:focus { outline: 2px solid #e87843; outline-offset: -2px; }
+.seg-grid td:has(> .seg-cell-input) { padding: 2px; }
+.seg .seg-grid .seg-cell-input { width: 100%; min-width: 150px; min-height: 36px; padding: 6px 8px; border: 2px solid #e6541c; border-radius: 4px; background: #fff; font: inherit; font-size: 14px; }
+.seg .seg-grid textarea.seg-cell-input { min-width: 280px; }
+.seg .seg-grid .seg-cell-input[aria-invalid=true] { border-color: #a52b21; background: #fdecea; }
+.seg-grid .seg-guess { font-style: normal; color: #7a8a99; }
+.seg-cell-age { color: #9a3c1b; }
+.seg-grid td.seg-do { min-width: 60px; }
+.seg-do .button { min-height: 34px; padding: 4px 12px; font-size: 13px; }
+.seg-do .button + .seg-link { margin-left: 10px; }
+.seg-do small { display: block; margin-top: 4px; color: #657586; }
+.seg-fresh td { background: #fffaf0; }

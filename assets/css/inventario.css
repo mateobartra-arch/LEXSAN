@@ -115,3 +115,10 @@
 .inv-crumb h2 small, .inv-sub small { margin-left: 6px; padding: 1px 9px; border-radius: 10px; background: #fff1ea; font-size: 13px; font-weight: 600; color: #c2410c; }
 .inv-sub { margin: 22px 0 6px; padding-bottom: 6px; border-bottom: 2px solid #f1c7b2; font-size: 15.5px; color: #17232f; }
 .inv-sub:first-child { margin-top: 0; }
+/* Aumentar o restar desde la tarjeta. */
+.inv-card { position: relative; }
+.inv-step { position: absolute; top: 200px; right: 14px; display: flex; gap: 6px; }
+.inv-step button { width: 42px; height: 42px; border: 1px solid #cfe5d9; border-radius: 10px; background: #eaf5ef; color: #206148; font-size: 16px; cursor: pointer; }
+.inv-step button:last-child { border-color: #f3d5c4; background: #fff0e7; color: #9a3c1b; }
+.inv-step button:hover:not(:disabled) { filter: brightness(.96); }
+.inv-step button:disabled { opacity: .4; cursor: default; }

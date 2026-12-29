@@ -1,5 +1,5 @@
 /* Inventario visual compartido. Las fotos se guardan aparte de los documentos. */
-const inv = { active: false, search: "", type: "", draft: null, original: null, file: null, preview: "", busy: false, photoBusy: false, urls: new Map(), watcher: null };
+const inv = { active: false, search: "", type: "", draft: null, original: null, file: null, preview: "", busy: false, photoBusy: false, urls: new Map(), watcher: null, steps: new Map() };
 const invCanEdit = () => LexSession.ready && LexSession.user?.active && ["gerencia", "administracion"].includes(LexSession.user.role);
 const invActor = () => ({ name: LexSession.user?.name || "Usuario local", uid: LexSession.user?.uid || "local" });
 const invPlace = x => x.zone ? `Zona ${x.zone} · Nivel ${x.level}` : "Sin ubicación (registro anterior)";
@@ -51,7 +51,7 @@ function invRender() {
 function invList() {
   const query = inv.search.trim().toLocaleLowerCase("es");
   const rows = db.inventory.map((p, index) => ({ p, index })).filter(({ p }) => !query || [p.name, p.code, p.brand, p.vehicle, p.description, p.location, ...LexInventory.locations(p).map(invPlace), ...(p.movements || []).map(m => m.note || "")].join(" ").toLocaleLowerCase("es").includes(query));
-  const card = ({ p, index }) => `<article class="inv-card"><button onclick="invEdit(${index})" aria-label="Ver ${esc(p.name)}">${p.imagePath ? `<img class="inv-image" data-inv-image="${esc(p.imagePath)}" alt="${esc(p.name)}" loading="lazy">` : '<div class="inv-image inv-placeholder">Sin fotografía</div>'}<div class="inv-card-body"><span class="inv-count ${p.stock ? "" : "inv-zero"}">${p.stock ? `${p.stock} disponibles` : "Agotado"}</span><h2>${esc(p.name)}</h2><p>${esc([String(p.name).toLocaleLowerCase("es").includes(String(p.category || "").toLocaleLowerCase("es")) ? "" : p.category, p.brand, p.vehicle].filter(Boolean).join(" · "))}</p><p>${esc(p.code)}</p><p>${esc(LexInventory.locations(p).filter(x => x.quantity).map(x => `${invPlace(x)}: ${x.quantity}`).join(" / ") || "Sin existencias")}</p></div></button></article>`;
+  const card = ({ p, index }) => `<article class="inv-card"><button onclick="invEdit(${index})" aria-label="Ver ${esc(p.name)}">${p.imagePath ? `<img class="inv-image" data-inv-image="${esc(p.imagePath)}" alt="${esc(p.name)}" loading="lazy">` : '<div class="inv-image inv-placeholder">Sin fotografía</div>'}<div class="inv-card-body"><span class="inv-count ${invStock(p) ? "" : "inv-zero"}">${invStock(p) ? `${invStock(p)} disponibles` : "Agotado"}</span><h2>${esc(p.name)}</h2><p>${esc([String(p.name).toLocaleLowerCase("es").includes(String(p.category || "").toLocaleLowerCase("es")) ? "" : p.category, p.brand, p.vehicle].filter(Boolean).join(" · "))}</p><p>${esc(p.code)}</p><p>${esc(LexInventory.locations(p).filter(x => x.quantity).map(x => `${invPlace(x)}: ${x.quantity}`).join(" / ") || "Sin existencias")}</p></div></button>${invCanEdit() ? `<div class="inv-step"><button onclick="invStep('${esc(p.code)}',1)" aria-label="Aumentar ${esc(p.name)}" title="Aumentar 1">▲</button><button onclick="invStep('${esc(p.code)}',-1)" aria-label="Restar ${esc(p.name)}" title="Restar 1" ${invStock(p) ? "" : "disabled"}>▼</button></div>` : ""}</article>`;
   // Los insumos van como relación simple: cantidad, nombre y su detalle, sin tarjetas.
   const supply = ({ p, index }) => `<button class="inv-supply" onclick="invEdit(${index})"><span class="inv-count ${p.stock ? "" : "inv-zero"}">${p.stock || ((p.description || "").includes("por confirmar") ? "¿?" : 0)}</span><b>${esc(p.name)}</b><small>${esc((p.description || "").split(". ").slice(0, 2).join(" · "))}</small></button>`;
   const names = { Radiador: "Radiadores", Intercooler: "Intercoolers", Tina: "Tinas", Insumo: "Insumos", Otro: "Otros" };
@@ -89,6 +89,36 @@ function invList() {
   document.getElementById("inv-list").innerHTML = html;
   invLoadImages();
 }
+/* Aumentar o restar desde la tarjeta (29/12/2026). Varios toques seguidos quedan como un solo movimiento en el historial.
+   Si el producto está en varias ubicaciones, o aún no tiene ninguna, se abre su ficha para elegirla. */
+const invStock = p => (p.stock || 0) + (inv.steps.get(p.code)?.delta || 0);
+function invStep(code, one) {
+  if (!invCanEdit() || inv.busy) return;
+  const index = db.inventory.findIndex(p => p.code === code), p = db.inventory[index]; if (!p || invStock(p) + one < 0) return;
+  const places = LexInventory.locations(p).filter(x => x.zone), used = places.filter(x => x.quantity > 0), options = used.length ? used : places.slice(-1);
+  if (options.length !== 1) { const type = one > 0 ? "entrada" : "salida"; invEdit(index); invMovementForm(type); return toast("Elige la ubicación."); }
+  const step = inv.steps.get(code) || { delta: 0, place: options[0] }; step.delta += one; clearTimeout(step.timer);
+  inv.steps.set(code, step); step.timer = setTimeout(() => invStepSave(code), 900); invList();
+}
+async function invStepSave(code) {
+  const step = inv.steps.get(code); if (!step) return;
+  // Una ficha guardándose a la vez espera su turno.
+  if (inv.busy) { step.timer = setTimeout(() => invStepSave(code), 300); return; }
+  inv.busy = true;
+  try {
+    await LexStore.flush();
+    if (!invCanEdit()) throw Error("Tu usuario no tiene permiso para modificar inventario.");
+    const index = db.inventory.findIndex(p => p.code === code), { delta, place } = step;
+    if (delta) {
+      db.inventory[index] = LexInventory.movement(db.inventory[index], { type: delta > 0 ? "entrada" : "salida", zone: place.zone, level: place.level, quantity: Math.abs(delta), reason: "Ajuste desde la tarjeta" }, invActor());
+      inv.steps.delete(code);
+      if (!LexStore.save(db)) throw Error("No se pudo guardar el producto.");
+      await LexStore.flush(); toast(delta > 0 ? `Entrada de ${delta} guardada` : `Salida de ${-delta} guardada`);
+    }
+  } catch (error) { toast("No se guardó el movimiento: " + error.message); }
+  finally { inv.steps.delete(code); inv.busy = false; if (inv.active && !inv.draft && document.getElementById("inv-list")) invList(); }
+}
+window.addEventListener("beforeunload", e => { if (inv.steps.size) { e.preventDefault(); e.returnValue = ""; } });
 function invField(label, key, value, extra = "") { return `<label>${label}<input id="inv-${key}" value="${esc(value ?? "")}" ${extra}></label>`; }
 function invEdit(index) {
   inv.original = index < 0 ? null : structuredClone(db.inventory[index]);
