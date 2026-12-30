@@ -29,8 +29,8 @@ const fs = require('node:fs');
     // Al entrar se ven los pendientes. No cuentan los repetidos ni los antiguos por revisar.
     // Al entrar se ve Servicios: primero la empresa y luego Deben / Pagado / No registrado.
     await nav('Seguimiento'); await page.locator('.seg-svc-filters').waitFor();
-    assert.match(await page.locator('.seg-pay[aria-pressed=true]').innerText(), /Deben[\s\S]*1 servicio[\s\S]*S\/ 590\.00/);
-    assert.equal(await page.locator('.seg-svc-item').count(), 1);
+    assert.match(await page.locator('.seg-pay[aria-pressed=true]').innerText(), /P\. PAGO[\s\S]*1 registro[\s\S]*S\/ 590\.00/);
+    assert.equal(await page.locator('.seg-grid .seg-line').count(), 1);
     await page.locator('#seg-co').fill('empresa uno');
     assert.match(await page.locator('.seg-svc-co-head').innerText(), /EMPRESA UNO SAC[\s\S]*Debe S\/ 590\.00/);
     await page.locator('.seg-pay-paid').click(); assert.match(await page.locator('.seg-svc-note').innerText(), /cobrado/);
@@ -208,34 +208,35 @@ const fs = require('node:fs');
     await page.getByRole('button', { name: 'Guardar', exact: true }).click(); await page.locator('#seg-list').waitFor();
     assert.equal(await tab('Por revisar'), 0); assert.equal(await tab('Por cobrar'), 1); await tab('Todos');
 
-    // Registro nuevo: completa RUC, hoja y total.
+    // Registro nuevo: una fila en la tabla de Servicios. Completa RUC, hoja y total; un monto mal escrito no pasa.
+    const list = async () => { await page.getByRole('button', { name: 'Registros', exact: true }).click(); await page.locator('.seg-table:not(.seg-grid)').waitFor(); };
+    const fresh = name => page.locator('.seg-fresh').first().locator(`td[data-c="${name}"]`);
     await page.getByRole('button', { name: 'Registrar servicio' }).click(); await page.getByRole('button', { name: 'Sin cotización' }).click();
-    await field('EMPRESA').fill('empresa uno sac'); await field('EMPRESA').press('Tab');
-    assert.deepEqual([await field('RUC').inputValue(), await field('CUENTA').inputValue()], ['20999999991', 'EMPRESA UNO']);
-    await field('SUBTOTAL SIN IGV').pressSequentially('1,500'); assert.equal(await field('TOTAL').inputValue(), '1770');
-    await page.locator('#seg-others summary').click();
-    await field('PRECIO').fill('abc'); await page.getByRole('button', { name: 'Guardar', exact: true }).click();
-    assert.match(await page.locator('#seg-error').innerText(), /PRECIO/);
-    await field('PRECIO').fill(''); await page.getByRole('button', { name: 'Guardar', exact: true }).click();
-    await page.locator('.seg-table').waitFor();
+    await page.locator('.seg-fresh .seg-cell-input').fill('empresa uno sac'); await page.keyboard.press('Tab');
+    assert.deepEqual([await fresh('RUC').locator('input').inputValue(), await fresh('CUENTA').innerText()], ['20999999991', 'EMPRESA UNO']);
+    await fresh('SUBTOTAL SIN IGV').click(); await page.keyboard.type('1,500'); await page.keyboard.press('Tab'); await page.keyboard.type('abc'); await page.keyboard.press('Tab');
+    assert.equal(await fresh('PRECIO').locator('input').getAttribute('aria-invalid'), 'true');
+    await page.keyboard.press('Escape'); assert.equal(await fresh('TOTAL').innerText(), '1,770.00');
+    await page.locator('.seg-fresh').getByRole('button', { name: 'Guardar' }).click(); await page.waitForFunction(() => !seg.fresh.length && !seg.busy);
+    await list();
     assert.deepEqual([await cell(0, 'SUBTOTAL SIN IGV'), await cell(0, 'TOTAL'), await cell(0, 'ESTADO')], ['1,500.00', '1,770.00', 'P.PAGO']);
 
     // Se conserva al recargar y una cotización pasa con sus datos, una sola vez.
     await page.reload(); await nav('Seguimiento'); await page.getByRole('button', { name: 'Registros', exact: true }).click(); await page.locator('.seg-table').waitFor();
     assert.equal(await cell(0, 'TOTAL'), '1,770.00');
     await nav('Cotizaciones');
-    const quote = await page.evaluate(() => { const t = db.tickets.find(t => t.quote?.number); return { id: t.id, number: t.quote.number, gross: segRound(calc(t).gross) }; });
+    const quote = await page.evaluate(() => { const t = db.tickets.find(t => t.quote?.number && czTypeOf(t) === 'general'); return { id: t.id, number: t.quote.number, gross: segRound(calc(t).gross) }; });
     assert.ok(await page.getByTitle('Pasar a seguimiento').count());
     await page.screenshot({ path: 'test-results/seg-cotizaciones.png' });
     await nav('Seguimiento'); await page.getByRole('button', { name: 'Registrar servicio' }).click();
     const picks = page.locator('.seg-quote'), total = await picks.count(); assert.ok(total > 1);
     await page.locator('#seg-types').getByRole('button', { name: /^Raciemsa/ }).click(); assert.equal(await picks.count(), 0);
-    await page.locator('#seg-types').getByRole('button', { name: /^Todas/ }).click();
+    await page.locator('#seg-types').getByRole('button', { name: /^Ingresos diarios/ }).click();
     await page.locator('#seg-day').fill('2020-01-01'); await page.locator('#seg-day').dispatchEvent('change'); assert.equal(await picks.count(), 0);
     await page.locator('#seg-day').fill(''); await page.locator('#seg-day').dispatchEvent('change'); assert.equal(await picks.count(), total);
     await page.locator('#seg-quote').fill(quote.number); assert.match(await picks.first().innerText(), /Registrar/);
-    await picks.first().click(); assert.equal(await field('PROFORMA / COTIZACION').inputValue(), quote.number); assert.equal(Number(await field('TOTAL').inputValue()), quote.gross);
-    await page.getByRole('button', { name: 'Guardar', exact: true }).click(); await page.locator('.seg-table').waitFor();
+    await picks.first().click(); await page.locator('.seg-fresh').waitFor(); assert.equal(await fresh('PROFORMA / COTIZACION').innerText(), quote.number); assert.equal(await page.evaluate(() => segGet(seg.fresh[0], 'TOTAL')), quote.gross);
+    await page.locator('.seg-fresh').getByRole('button', { name: 'Guardar' }).click(); await page.waitForFunction(() => !seg.fresh.length && !seg.busy);
     await page.getByRole('button', { name: 'Registrar servicio' }).click(); await page.locator('#seg-quote').fill(quote.number);
     assert.match(await picks.first().innerText(), /Ya registrada/); await picks.first().click();
     assert.ok(await page.getByRole('heading', { name: 'Ficha de servicio' }).count());

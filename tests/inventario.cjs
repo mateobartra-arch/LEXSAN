@@ -46,6 +46,15 @@ const assert = require('node:assert/strict');
     await page.locator('#inv-move-quantity').fill('2');
     await page.getByRole('button', { name: 'Guardar salida', exact: true }).click();
     assert.match(await page.locator('.inv-card').innerText(), /Agotado/);
+    // Aumentar y restar desde la tarjeta: varios toques son un solo movimiento. Con dos ubicaciones pide elegir.
+    const up = page.getByRole('button', { name: 'Aumentar Intercooler prueba Volvo FH' }), down = page.getByRole('button', { name: 'Restar Intercooler prueba Volvo FH' });
+    assert.ok(await down.isDisabled());
+    await up.click(); await up.click(); await up.click(); await down.click();
+    assert.match(await page.locator('.inv-card').innerText(), /2 disponibles/);
+    await page.waitForFunction(() => !inv.steps.size && !inv.busy);
+    const step = await page.evaluate(() => { const p = db.inventory.find(p => p.code === 'PRUEBA-INV-01'); return [p.stock, p.movements.at(-1).delta, p.movements.at(-1).zone, p.movements.at(-1).note]; });
+    assert.deepEqual([step[0], step[1], step[3]], [2, 2, 'Ajuste desde la tarjeta']);
+    await down.click(); await down.click(); await page.waitForFunction(() => !inv.steps.size && !inv.busy); assert.match(await page.locator('.inv-card').innerText(), /Agotado/);
     // Una ficha abierta no puede sobrescribir una actualización de otra sesión.
     await page.getByRole('button', { name: 'Ver Intercooler prueba Volvo FH', exact: true }).click();
     await page.evaluate(() => { db.inventory.find(p => p.code === 'PRUEBA-INV-01').brand = 'Actualizada por otro usuario'; });
@@ -75,6 +84,7 @@ const assert = require('node:assert/strict');
     await page.evaluate(() => { LexSession.user.role = 'tecnico'; });
     await page.getByRole('button', { name: 'Inventario', exact: true }).click();
     assert.equal(await page.getByRole('button', { name: 'Registrar producto', exact: true }).count(), 0);
+    assert.equal(await page.locator('.inv-step').count(), 0);
     assert.deepEqual(errors, []);
     console.log('Inventario: foto persistente, móvil, ubicaciones, entradas, salidas, agotado, concurrencia y permisos OK.');
   } finally { await browser.close(); }

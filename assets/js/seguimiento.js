@@ -83,11 +83,11 @@ function segMerge() {
   seg.rows = seg.all.filter(segShown);
   if (typeof segShopSync === "function") segShopSync();
 }
-async function segStore(x) {
+async function segStore(x, revision) {
   if (LexStore.mode === "local") {
     const next = new Map(seg.edited).set(x.id, x);
     localStorage.setItem(segLocalKey, JSON.stringify([...next.values()].map(({ find, twice, group, late, odd, skip, ...rest }) => rest)));
-  } else seg.revisions.set(x.id, await LexStore.adapter.saveService(x, seg.draft.revision));
+  } else seg.revisions.set(x.id, await LexStore.adapter.saveService(x, revision));
   seg.edited.set(x.id, x);
 }
 
@@ -322,7 +322,7 @@ async function segSave() {
     if (!v[segAt.CUENTA]) { document.getElementById("seg-others").open = true; segInput("CUENTA").focus(); throw Error("Elige la hoja del Excel (en «Más datos del Excel»)."); }
     const next = { id: x.id, v }; if (x.at) next.at = x.at; if (x.q) next.q = x.q;
     seg.busy = true; button.disabled = true;
-    await segStore(next);
+    await segStore(next, seg.draft.revision);
     segMerge(); seg.draft = null; seg.pick = null; seg.busy = false;
     toast(LexStore.mode === "local" ? "Guardado en este navegador de prueba" : "Registro guardado");
     if (seg.active) segRender();
@@ -333,9 +333,9 @@ async function segSave() {
 /* ---------- Desde una cotización ---------- */
 /* Al registrar se elige primero la cotización: las últimas, agrupadas por día. */
 function segPick() {
-  seg.pick = { type: "", search: "", day: "", limit: 40 };
-  document.getElementById("page").innerHTML = `<section class="inv seg"><div class="inv-head"><div><h1>Registrar servicio</h1><p>Elige la cotización y sus datos pasan a la ficha.</p></div><button class="button outline" onclick="segBack()">Volver</button></div>
-    <div class="seg-filters"><div class="seg-chips" id="seg-types"></div><div class="seg-row"><input id="seg-quote" class="seg-find" aria-label="Buscar cotización" placeholder="Buscar por número, empresa, equipo o placa" oninput="segPickSet('search',this.value)"><label>Día <input type="date" id="seg-day" onchange="segPickSet('day',this.value)"></label><button class="button outline" onclick="segEdit()">Sin cotización</button></div></div><div id="seg-quotes"></div></section>`;
+  seg.pick = { type: seg.view === "svc" ? seg.sheet : "ingreso", search: "", day: "", limit: 40 };
+  document.getElementById("page").innerHTML = `<section class="inv seg"><div class="inv-head"><div><h1>Registrar servicio</h1><p>Elige la cotización y sus datos pasan a la tabla.</p></div><button class="button outline" onclick="segBack()">Volver</button></div>
+    <div class="seg-filters"><div class="seg-chips" id="seg-types"></div><div class="seg-row"><input id="seg-quote" class="seg-find" aria-label="Buscar cotización" placeholder="Buscar por número, empresa, equipo o placa" oninput="segPickSet('search',this.value)"><label>Día <input type="date" id="seg-day" onchange="segPickSet('day',this.value)"></label><button class="button outline" onclick="segAddRow(seg.pick.type)">Sin cotización</button></div></div><div id="seg-quotes"></div></section>`;
   segPickList(); window.scrollTo(0, 0);
 }
 function segPickSet(key, value) { seg.pick[key] = value; seg.pick.limit = 40; segPickList(); }
@@ -345,11 +345,12 @@ function segPickList() {
   const { type, search, day, limit } = seg.pick, words = segFold(search).split(/\s+/).filter(Boolean);
   const all = db.tickets.filter(t => t.quote?.number && !t.report && (!day || segQuoteDate(t) === day)).filter(t => { const text = segFold([t.quote.number, czClientLabel(t), czPerson(t), t.equipment, t.serial, ...t.quote.lines.map(l => l.desc)].join(" ")); return words.every(w => text.includes(w)); })
     .sort((a, b) => segQuoteDate(b).localeCompare(segQuoteDate(a)) || parseInt(b.quote.number) - parseInt(a.quote.number) || b.id - a.id);
-  document.getElementById("seg-types").innerHTML = ["", "supermix", "raciemsa", "general", "venta"].map(k => `<button aria-pressed="${type === k}" onclick="segPickSet('type','${k}')">${k ? czTypes[k].short : "Todas"} <small>${all.filter(t => !k || czTypeOf(t) === k).length}</small></button>`).join("");
-  const rows = all.filter(t => !type || czTypeOf(t) === type), today = iso(); let last = null;
+  const sheets = new Map(all.map(t => [t, segQuoteSheets(t)]));
+  document.getElementById("seg-types").innerHTML = segSheetTabs(type, k => all.filter(t => sheets.get(t).has(k)).length, k => `segPickSet('type','${k}')`);
+  const rows = all.filter(t => sheets.get(t).has(type)), today = iso(); let last = null;
   list.innerHTML = rows.slice(0, limit).map(t => {
     const d = segQuoteDate(t), head = d === last ? "" : `<h2>${d === today ? "Hoy · " : ""}${d ? czDate(d) : "Sin fecha"}</h2>`, total = calc(t), base = t.quote.presentation === "base"; last = d;
-    return `${head}<button class="seg-quote" onclick="segFromQuote(${t.id})"><b class="cz-no">${esc(t.quote.number)}</b><span><b>${esc(czClientLabel(t))}</b><small>${esc([t.equipment, t.serial].filter(Boolean).join(" · "))}</small></span><span class="seg-type">${esc(czTypes[czTypeOf(t)]?.short || "")}</span><span class="num">${czMoney(base ? total.base : total.gross)}<small>${base ? "sin IGV" : "con IGV"}</small></span><em>${segMatch(t) ? "Ya registrada · ver" : "Registrar →"}</em></button>`;
+    return `${head}<button class="seg-quote" onclick="segFromQuote(${t.id})"><b class="cz-no">${esc(t.quote.number)}</b><span><b>${esc(czClientLabel(t))}</b><small>${esc([t.equipment, t.serial].filter(Boolean).join(" · "))}</small></span><span class="seg-type">${esc([...sheets.get(t)].map(k => segSheets[k]).join(" y "))}</span><span class="num">${czMoney(base ? total.base : total.gross)}<small>${base ? "sin IGV" : "con IGV"}</small></span><em>${segMatch(t) ? "Ya registrada · ver" : "Registrar →"}</em></button>`;
   }).join("") + (rows.length > limit ? `<button class="button outline seg-more" onclick="seg.pick.limit+=80;segPickList()">Ver más (${rows.length - limit})</button>` : "") || '<p class="cz-empty">No hay cotizaciones con esos filtros. Usa «Sin cotización» para llenarlo a mano.</p>';
 }
 /* Registro que ya corresponde a esta cotización. Los del Excel se reconocen por número, RUC y fecha cercana. */
@@ -368,17 +369,9 @@ async function segFromQuote(id) {
   if (!seg.active) return;
   try { await segLoad(); } catch { return; }
   const known = segMatch(t); if (known) return segEdit(known.id);
-  const ruc = /^\d{11}$/.test(t.clientId) ? t.clientId : "", own = ruc && seg.all.find(x => segGet(x, "RUC") === ruc && !segGeneral.test(segGet(x, "CUENTA")));
-  const lines = t.quote.lines.filter(l => l.desc), supermix = czTypeOf(t) === "supermix", total = calc(t), plate = /\b[A-Z0-9]{3}-\d{3}\b/i.exec(t.serial || "")?.[0] || "";
-  const record = segNew({
-    CUENTA: own ? segGet(own, "CUENTA") : quoteIssuer(t).id === "sac" ? "INGRESOS-LEXSAN" : "INGRESO",
-    "FECHA EMISION": iso(), EMPRESA: czCompany(t).toUpperCase(), RUC: ruc, "PROFORMA / COTIZACION": t.quote.number,
-    CANT: supermix || lines.length !== 1 ? "1" : String(lines[0].qty || 1),
-    DESCRIPCION: (supermix || !lines.length ? t.equipment : lines.map(l => l.desc).join(" / ")).toUpperCase(),
-    PLACA: plate.toUpperCase(), COD: plate ? "" : String(t.serial || "").toUpperCase(), "SUBTOTAL SIN IGV": segRound(total.base), TOTAL: segRound(total.gross),
-    ESTADO: "P.PAGO", RECEPCION: czPerson(t).toUpperCase(), CELULAR: t.quote.customer?.phone || "", "ESTADO EQUIPO": czTypeOf(t) === "venta" ? "" : "EN T.L.R.",
-  });
-  record.q = id; segEdit(null, record);
+  // Directo a la tabla: las filas quedan arriba, listas para completar y guardar.
+  if (!seg.fresh.some(x => x.q === id)) seg.fresh.unshift(...segQuoteRows(t));
+  await segShowRows([...segQuoteSheets(t)][0]);
 }
 
 const segBaseRender = render;
