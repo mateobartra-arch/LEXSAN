@@ -234,6 +234,19 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
  await page.evaluate(()=>{window.showDirectoryPicker=async()=>{throw new DOMException("cancelado","AbortError")};});
  await page.getByRole("button",{name:"Cambiar carpeta",exact:true}).click();
  assert.equal(await page.locator("#cz-folder-name").innerText(),"Otra carpeta");
+ // Nunca va a Descargas sin preguntar: ventana cancelada, permiso negado o carpeta que ya no existe.
+ const notices=[];let answer=false,downloads=0;const onDialog=d=>{notices.push(d.message());return answer?d.accept():d.dismiss();},onDownload=()=>downloads++;
+ page.on("dialog",onDialog);page.on("download",onDownload);
+ const press=async()=>{await page.evaluate(()=>czPdf());await page.waitForTimeout(300);};
+ for (const [setup,text] of [["cancel",/No se eligió una carpeta/],["denied",/no dio permiso/],["missing",/No se pudo guardar en la carpeta/]]) {
+   await page.evaluate(setup=>{const type=czTypeOf(czCurrent());delete czFolders[type];czFolderGet=async k=>czFolders[k]||null;czFolderSkip(type,false);
+     window.showDirectoryPicker=async()=>{if(setup==="cancel")throw new DOMException("x","AbortError");const p=setup==="denied"?"denied":"granted";return{name:"Carpeta X",queryPermission:async()=>p,requestPermission:async()=>p,getFileHandle:async()=>{throw new DOMException("x","NotFoundError")}}};},setup);
+   answer=false;notices.length=0;downloads=0;await press();
+   assert.equal(notices.length,1,setup);assert.match(notices[0],text);assert.equal(downloads,0,setup);
+   assert.match(await page.locator("#cz-error").innerText(),/No se (descargó|guardó) el PDF/);
+   answer=true;await press();assert.equal(downloads,1,setup);
+ }
+ page.off("dialog",onDialog);page.off("download",onDownload);
  // Todos los tipos llevan empresa y persona en el archivo.
  assert.equal(await page.evaluate(()=>{const t=structuredClone(czCurrent());delete t.quote.pdfFilename;t.quote.czType="general";return / - CLIENTE PRUEBA RACIEMSA - Ing\. Segundo Prueba\.pdf$/.test(czFilename(t))}),true);
  await page.screenshot({path:"test-results/cz-descarga.png",fullPage:false});

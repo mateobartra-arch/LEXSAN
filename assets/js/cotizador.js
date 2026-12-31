@@ -868,6 +868,7 @@ async function czPdf() {
   czError("");
   // La carpeta se pide al inicio, mientras el clic en «Descargar PDF» sigue vigente.
   const folder = await czFolderReady(czTypeOf(t));
+  if (folder === "cancel") return czError("No se descargó el PDF. Pulsa «Descargar PDF» otra vez para elegir dónde guardarlo.");
   if (t.report) { if (!await infReady(t)) return; }
   else if (czEditable(t)) {
     const lines = t.quote.lines.filter(l => String(l.desc).trim() || Number(l.price));
@@ -906,6 +907,8 @@ async function czPdf() {
     const name = czFilename(t), blob = await exportSheets([...host.querySelectorAll(".sheet")], name, { blob: true });
     const saved = folder ? await czWriteFile(folder, name, blob) : false;
     if (saved === "cancel") toast("No se guardó: ya existía un PDF con ese nombre.");
+    else if (folder && !saved && !czToDownloads("No se pudo guardar en la carpeta «" + folder.name + "»: puede que se haya movido, borrado o que el PDF esté abierto."))
+      return czError("No se guardó el PDF. Usa «Cambiar carpeta» y vuelve a descargar.");
     else if (saved) toast("PDF guardado en la carpeta «" + folder.name + "».");
     else { pdfDownload(blob, name); toast("PDF descargado. Revisa tu carpeta Descargas."); }
     if (saved !== "cancel" && czEditable(t)) {
@@ -923,7 +926,8 @@ async function czPdf() {
 
 /* ---------- Carpeta de cada tipo (Chrome y Edge) ----------
    La carpeta se elige con la ventana de Windows y se recuerda por tipo en este navegador.
-   «Cambiar carpeta» permite reemplazarla en cualquier momento. Sin carpeta, va a Descargas. */
+   «Cambiar carpeta» permite reemplazarla en cualquier momento. El PDF nunca va a Descargas sin
+   avisar: si falta la carpeta, el permiso o la escritura, se pregunta antes (31/12/2026). */
 const czFolders = {};
 const czCanFolders = () => typeof window.showDirectoryPicker === "function";
 function czFolderDb() {
@@ -948,7 +952,8 @@ async function czFolderSet(type, handle) {
     await new Promise(resolve => { tx.oncomplete = tx.onerror = resolve; });
   } catch {}
 }
-const czFolderSkip = (type, value) => { try { if (value === undefined) return localStorage.getItem("lexsan-carpeta-no-" + type) === "1"; value ? localStorage.setItem("lexsan-carpeta-no-" + type, "1") : localStorage.removeItem("lexsan-carpeta-no-" + type); } catch {} return false; };
+const czToDownloads = reason => confirm(reason + "\n\n¿Descargarlo en la carpeta Descargas?");
+const czFolderSkip = (type, value) => { try { if (value === undefined) return localStorage.getItem("lexsan-carpeta-descargas-" + type) === "1"; value ? localStorage.setItem("lexsan-carpeta-descargas-" + type, "1") : localStorage.removeItem("lexsan-carpeta-descargas-" + type); } catch {} return false; };
 async function czPickFolder(type) {
   type ||= czTypeOf(czCurrent());
   try {
@@ -965,12 +970,16 @@ async function czFolderReady(type) {
     if (czFolderSkip(type)) return null;
     toast("Elige la carpeta donde se guardarán " + (type === "informe" ? "los informes" : "las cotizaciones " + czTypes[type].short) + ".");
     handle = await czPickFolder(type);
-    if (!handle) { czFolderSkip(type, true); return null; }
+    // Solo se recuerda Descargas si la persona lo acepta; cerrar la ventana ya no lo decide.
+    if (!handle) {
+      if (!czToDownloads("No se eligió una carpeta para " + (type === "informe" ? "los informes" : "las cotizaciones " + czTypes[type].short) + ".")) return "cancel";
+      czFolderSkip(type, true); return null;
+    }
   }
   try {
     if (await handle.queryPermission({ mode: "readwrite" }) === "granted" || await handle.requestPermission({ mode: "readwrite" }) === "granted") return handle;
   } catch {}
-  return null;
+  return czToDownloads("El navegador no dio permiso para guardar en la carpeta «" + handle.name + "».") ? null : "cancel";
 }
 async function czWriteFile(folder, name, blob) {
   try {
