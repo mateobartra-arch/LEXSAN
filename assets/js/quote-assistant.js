@@ -18,6 +18,22 @@ function quoteIssuer(t) {
   const id = t.quote.issuerId || quoteClientProfile(t).issuer;
   return list.find(x => x.id === id) || list[0];
 }
+/* Raciemsa se cotiza con el RUC 20 de LEXSAN desde el 02/01/2027 (pedido de Mateo), aunque su perfil
+   del catálogo todavía diga persona natural. Lo ya numerado conserva el emisor con que salió. */
+const quoteIsRaciemsa = profile => profile?.segment === "raciemsa" || /raciemsa/i.test(String(profile?.button || ""));
+const quoteProfileIssuer = profile => (quoteIsRaciemsa(profile) ? "sac" : profile?.issuer);
+/* Cuentas a nombre de la empresa; si el catálogo no tiene ninguna, las de siempre. */
+function companyBankAccounts() {
+  const own = libraryBankAccounts().filter(a => a.issuer === "sac" || (!a.issuer && /LEXSAN/i.test(String(a.holder || ""))));
+  return own.length ? own.map(bankSnapshot) : defaultBankAccounts("sac");
+}
+/* Borradores y copias de Raciemsa que venían con la persona natural: pasan al RUC 20, a su serie y a sus cuentas. */
+function quoteRaciemsaIssuer(t) {
+  if (!t || t.report || t.quote.number || t.status !== "evaluacion" || t.quote.issuerId === "sac" || !quoteIsRaciemsa(quoteClientProfile(t))) return;
+  t.quote.issuerId = "sac";
+  delete t.quote.nextNumber; delete t.quote.manualNumber;
+  t.quote.bankAccounts = companyBankAccounts();
+}
 /* Datos del emisor que se imprimen: se congelan al asignar el número. */
 function quoteIssuerPrint(t) {
   if (t.quote.number && t.quote.issuerName) return { name: t.quote.issuerName, ruc: t.quote.issuerRuc || "" };
@@ -64,13 +80,14 @@ ensureQuoteNumber = async function(t) {
 function applyClientProfile(t, profile) {
   t.quote.format = profile.format || "standard";
   t.quote.presentation = profile.presentation || "total";
-  if (profile.issuer) t.quote.issuerId = profile.issuer; else delete t.quote.issuerId;
+  const issuerId = quoteProfileIssuer(profile);
+  if (issuerId) t.quote.issuerId = issuerId; else delete t.quote.issuerId;
   if (profile.letter) t.quote.letter = true; else delete t.quote.letter;
   if (Number.isFinite(profile.overheadPercent)) t.quote.overheadPercent = profile.overheadPercent;
   else if (t.quote.format !== "detailed") delete t.quote.overheadPercent;
   // El cliente aún no está asignado al expediente: el emisor sale del perfil recibido.
-  const issuers = quoteIssuers(), issuer = issuers.find(x => x.id === profile.issuer) || issuers[0];
-  const accounts = defaultBankAccounts(issuer.id);
+  const issuers = quoteIssuers(), issuer = issuers.find(x => x.id === issuerId) || issuers[0];
+  const accounts = quoteIsRaciemsa(profile) ? companyBankAccounts() : defaultBankAccounts(issuer.id);
   if (t.quote.bankAccounts === undefined && !t.quote.seller?.bank) t.quote.bankAccounts = accounts;
 }
 /* Cuentas bancarias: el catálogo guarda todas las opciones; cada cotización

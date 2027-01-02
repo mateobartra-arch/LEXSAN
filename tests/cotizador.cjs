@@ -16,17 +16,21 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
     costCatalog:[{group:"Materiales",desc:"Aditivo desengrasante",unit:"gl",price:60},{group:"Mano de obra",desc:"Técnico especializado primero",unit:"hora",price:18.75}],
     linePrices:[{desc:"Mantenimiento, reparación de intercooler",price:250,raciemsa:290},{desc:"Radiador de H2O importado",price:2000,models:{"T800":2100}}],
     seller:{name:"Asesora Prueba",email:"prueba@ejemplo.test",phone:"900000000"},
-    bankAccounts:[{holder:"TITULAR PRUEBA",bank:"BCP",currency:"Soles",account:"000-000",cci:"",preselect:true},{holder:"TITULAR PRUEBA 2",bank:"BBVA",currency:"Soles",account:"111-111",cci:""}]};
+    bankAccounts:[{holder:"TITULAR PRUEBA",bank:"BCP",currency:"Soles",account:"000-000",cci:"",preselect:true},{holder:"TITULAR PRUEBA 2",bank:"BBVA",currency:"Soles",account:"111-111",cci:""},{holder:"LEXSAN PRUEBA",bank:"BBVA",currency:"Soles",account:"222-222",cci:"",issuer:"sac"}]};
    render();
  });
  assert.equal(await page.locator(".rail").isVisible(),false);
  const download=async(file)=>{const [d]=await Promise.all([page.waitForEvent("download",{timeout:60000}),page.getByRole("button",{name:"↓ Descargar PDF"}).click()]);await d.saveAs("test-results/"+file);return d.suggestedFilename();};
  const sheet=n=>page.locator(".cz-paper .sheet").nth(n);
 
- // 1) Raciemsa: hoja con membrete PN, contacto y R- ya puestos, solo base imponible.
+ // 1) Raciemsa: RUC 20 aunque el perfil diga pn; membrete, serie y cuentas de la S.A.C., contacto y R- ya puestos, solo base imponible.
  await page.getByRole("button",{name:/Cotización Raciemsa/}).click();
  assert.equal(await page.locator(".cz-paper .sheet").count(),2);
- assert.equal(await page.locator("#cz-number").inputValue(),"5001");
+ assert.equal(await page.locator("#cz-number").inputValue(),"901");
+ assert.equal(await sheet(0).locator(".lh-sac").count(),1);
+ assert.match(await sheet(0).locator(".lh-right").innerText(),/EMISOR SAC DE PRUEBA\s*RUC:20000000001/);
+ assert.equal(await page.evaluate(()=>/EMISOR PN|lh-pn|ft-pn/.test(czSheets(czCurrent(),"pdf"))),false);
+ assert.deepEqual(await page.evaluate(()=>czCurrent().quote.bankAccounts.map(a=>a.account)),["222-222"]);
  assert.equal(await sheet(0).getByPlaceholder("Ing. Nombre").inputValue(),"Ing. Contacto Prueba");
  // Raciemsa: se elige entre sus dos ingenieros.
  await sheet(0).locator(".cz-mini").selectOption("Ing. Segundo Prueba");
@@ -54,12 +58,12 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
  await sheet(1).locator(".cz-findings label").filter({hasText:"fugas en panal"}).locator("input").check();
  assert.match(await sheet(1).locator(".sh-notes").innerText(),/El intercooler presenta fugas en panal/);
  assert.equal(await sheet(0).locator(".sh-items tbody tr").first().locator("input").nth(1).inputValue(),"R-777");
- assert.match(await download("cz-raciemsa.pdf"),new RegExp("^COTIZACION Nº5001-"+yy+" .* - CLIENTE PRUEBA RACIEMSA - Ing\\. Segundo Prueba\\.pdf$"));
+ assert.match(await download("cz-raciemsa.pdf"),new RegExp("^COTIZACION Nº901-"+yy+" .* - CLIENTE PRUEBA RACIEMSA - Ing\\. Segundo Prueba\\.pdf$"));
 
  // 2) Supermix: desglose con conceptos del catálogo, 16 %, precio total sin IGV.
  await page.getByRole("button",{name:"← Volver"}).click();
  await page.getByRole("button",{name:/Cotización Supermix/}).click();
- assert.equal(await page.locator("#cz-number").inputValue(),"5002-"+yy);
+ assert.equal(await page.locator("#cz-number").inputValue(),"5001-"+yy);
  await sheet(0).getByPlaceholder("Ing. Nombre").fill("Ing. Prueba Supermix");
  await sheet(0).getByPlaceholder("MANTENIMIENTO Y REPARACION DE RADIADOR DE H2O").fill("Mantenimiento y reparación de radiador de H2O");
  await sheet(0).getByPlaceholder("SMIX-___").fill("SMIX-999");
@@ -77,22 +81,28 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
  const code=async v=>{await page.locator("#cz-number").fill(v);await page.locator("#cz-number").blur();return page.locator("#cz-number").inputValue();};
  assert.equal(await code("SMX 14/B"),"SMX 14/B");
  assert.match(await page.locator("#cz-filename").inputValue(),/^COTIZACION NºSMX 14 B /);
- assert.equal(await code(""),"5002-"+yy);
- assert.match(await download("cz-supermix.pdf"),new RegExp("^COTIZACION Nº5002-"+yy));
+ assert.equal(await code(""),"5001-"+yy);
+ assert.match(await download("cz-supermix.pdf"),new RegExp("^COTIZACION Nº5001-"+yy));
  // Ya descargada, el código se puede corregir y la serie sigue igual.
  assert.equal(await code("SMX-014"),"SMX-014");
  assert.equal(await page.locator(".cz-bar-title .cz-no").innerText(),"N.º SMX-014");
  assert.match(await download("cz-supermix-codigo.pdf"),/^COTIZACION NºSMX-014 /);
  assert.match(await page.evaluate(()=>czSheets(czCurrent(),"pdf")),/<b>SMX-014<\/b>/);
- assert.equal(await code("5002"),"5002-"+yy);
- assert.equal(await code("N° 5002 - 20"+yy),"5002-"+yy);
- assert.equal(await code("5002-"+yy),"5002-"+yy);
- // Supermix y Raciemsa comparten la serie: cada una sigue a la última de cualquiera de las dos.
+ assert.equal(await code("5001"),"5001-"+yy);
+ assert.equal(await code("N° 5001 - 20"+yy),"5001-"+yy);
+ assert.equal(await code("5001-"+yy),"5001-"+yy);
+ // Supermix sigue la serie de la persona natural; Raciemsa, la de la S.A.C.
  assert.deepEqual(await page.evaluate(async()=>{
    const before=db.tickets.length,last=db.quoteLibrary.issuers[1].lastNumber,out=[];
    const add=async(type,n)=>{const t=czBlank(type);czUseClient(t,czSegmentClient(type));db.tickets.push(t);if(n)t.quote.number=n;else await ensureQuoteNumber(t);out.push(t.quote.number.split("-")[0]);};
    await add("supermix","7023");for(const type of ["raciemsa","raciemsa","supermix","raciemsa"])await add(type);
-   db.tickets.splice(before);db.quoteLibrary.issuers[1].lastNumber=last;return out;}),["7023","7024","7025","7026","7027"]);
+   db.tickets.splice(before);db.quoteLibrary.issuers[1].lastNumber=last;return out;}),["7023","902","903","7024","904"]);
+ // Raciemsa anterior con la persona natural: lo emitido queda igual; su copia y un borrador pasan al RUC 20.
+ assert.deepEqual(await page.evaluate(()=>{
+   const before=db.tickets.length,now=cz.id,make=number=>{const t=czBlank("raciemsa");czUseClient(t,czSegmentClient("raciemsa"));Object.assign(t.quote,{number,issuerId:"pn",nextNumber:4990,bankAccounts:[{holder:"TITULAR PRUEBA",bank:"BCP",account:"000-000"}]});if(number)Object.assign(t.quote,{issuerName:"EMISOR PN DE PRUEBA",issuerRuc:"10000000001"});db.tickets.push(t);return t;};
+   const see=t=>{const html=czSheets(t,"pdf");return [/lh-pn/.test(html),/RUC:10000000001/.test(html),/RUC:20000000001/.test(html),t.quote.bankAccounts.map(a=>a.account).join(),t.quote.number||czNextLabel(t).split("-")[0]];};
+   const old=make("4990-26"),draft=make("");czOpen(old.id);const a=see(old);czOpen(draft.id);const b=see(draft);czCopy(old.id);const c=see(czCurrent());
+   czLeave();db.tickets.splice(before);czOpen(now);return [a,b,c];}),[[true,true,false,"000-000","4990-26"],[false,false,true,"222-222","902"],[false,false,true,"222-222","902"]]);
  // Páginas del PDF: con fotos no sale una página extra casi en blanco.
  const pages=file=>(require("node:fs").readFileSync("test-results/"+file,"latin1").match(/\/Type\s*\/Page\b/g)||[]).length;
  assert.equal(pages("cz-supermix.pdf"),2);
@@ -107,7 +117,7 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
  // 3) General: cliente nuevo, número escrito a mano, total con IGV.
  await page.getByRole("button",{name:"← Volver"}).click();
  await page.getByRole("button",{name:/Cotización general/}).click();
- assert.equal(await page.locator("#cz-number").inputValue(),"901");
+ assert.equal(await page.locator("#cz-number").inputValue(),"902");
  await page.locator("#cz-number").fill("950");await page.locator("#cz-number").dispatchEvent("change");
  await page.locator("#cz-ruc").fill("20888888881");
  await page.locator("#cz-name").fill("Transportes Prueba Nueva");
@@ -191,7 +201,7 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
  await page.getByRole("button",{name:/Cotización Raciemsa/}).click();
  assert.equal(await page.locator("#cz-history").isVisible(),false);
  await sheet(1).getByPlaceholder("R-___").fill("R-777");
- assert.match(await page.locator("#cz-history").innerText(),new RegExp("5001-"+yy));
+ assert.match(await page.locator("#cz-history").innerText(),new RegExp("901-"+yy));
  await page.getByRole("button",{name:"Usar sus ítems"}).click();
  assert.equal(await sheet(0).locator(".sh-items tbody tr:not(.sh-fill)").count(),2);
  assert.equal(await page.locator("#cz-t-base").innerText(),"S/ 543.00");
@@ -203,21 +213,21 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
  await page.getByRole("button",{name:"← Volver"}).click();
  const before=await page.locator(".cz-list tbody tr").count();
  // También las que tienen número.
- assert.equal(await page.locator(".cz-list tbody tr").filter({hasText:"5001-"+yy}).getByRole("button",{name:"Eliminar"}).count(),1);
+ assert.equal(await page.locator(".cz-list tbody tr").filter({hasText:"901-"+yy}).getByRole("button",{name:"Eliminar"}).count(),1);
  page.once("dialog",d=>d.accept());
  await page.locator(".cz-list tbody tr").filter({hasText:"Borrador"}).first().getByRole("button",{name:"Eliminar"}).click();
  assert.equal(await page.locator(".cz-list tbody tr").count(),before-1);
 
  // Lista y copia.
- await page.locator(".cz-list tbody tr").filter({hasText:"5001-"+yy}).getByRole("button",{name:"Copiar"}).click();
- assert.equal(await page.locator("#cz-number").inputValue(),"5003");
+ await page.locator(".cz-list tbody tr").filter({hasText:"901-"+yy}).getByRole("button",{name:"Copiar"}).click();
+ assert.equal(await page.locator("#cz-number").inputValue(),"952");
  // Carpeta elegida para Raciemsa: el PDF se guarda ahí (selector de carpetas simulado).
  await page.evaluate(()=>{window.__saved=[];const files=new Set();window.showDirectoryPicker=async()=>({name:"Raciemsa-PRUEBA",
    queryPermission:async()=>"granted",requestPermission:async()=>"granted",
    getFileHandle:async(n,o)=>{if(!files.has(n)&&!o?.create)throw new DOMException("no","NotFoundError");files.add(n);return{createWritable:async()=>({write:async b=>window.__saved.push([n,b.size]),close:async()=>{}})};}});czRender();});
  await page.getByRole("button",{name:"↓ Descargar PDF"}).click();
  await page.waitForFunction(()=>window.__saved.length===1,null,{timeout:60000});
- assert.match(await page.evaluate(()=>window.__saved[0][0]),new RegExp("^COTIZACION Nº5003-"+yy));
+ assert.match(await page.evaluate(()=>window.__saved[0][0]),new RegExp("^COTIZACION Nº952-"+yy));
  assert.ok(await page.evaluate(()=>window.__saved[0][1])>10000);
  assert.equal(await page.locator("#cz-folder-name").innerText(),"Raciemsa-PRUEBA");
  // Una carpeta recordada se puede reemplazar, y se usa el nombre editado.
