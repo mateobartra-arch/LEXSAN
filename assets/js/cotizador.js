@@ -1,6 +1,6 @@
 /* Cotizador LEXSAN: el portal se reduce a hacer cotizaciones.
    La cotización se edita directamente sobre la hoja, con el mismo diseño del PDF:
-   general (membrete S.A.C.), Raciemsa y Supermix (membrete de la persona natural).
+   general, venta y Raciemsa (membrete S.A.C.), Supermix (membrete de la persona natural).
    El PDF se genera desde la misma plantilla en modo de solo lectura.
    Ningún cliente, precio, dirección ni cuenta está escrito en este archivo: salen
    del catálogo privado (quoteLibrary) y de los datos de cada cotización. */
@@ -167,6 +167,7 @@ function czCopy(id) {
   t.vehicle = structuredClone(source.vehicle || { brand: "", model: "" });
   Object.assign(t.quote, { ...structuredClone(source.quote), number: "", version: 1, czType: type, date: iso() });
   for (const key of ["issuerName", "issuerRuc", "numberClientId", "nextNumber", "manualNumber", "templateIds", "pdfFilename"]) delete t.quote[key];
+  quoteRaciemsaIssuer(t);
   t.copiedFrom = source.id;
   if (type === "informe") {
     infCopy(source, t); czStart(t, "Copia del informe " + source.report.number);
@@ -183,7 +184,7 @@ function czLoadSet(id) {
   if (t.quote.lines.length && !confirm("¿Reemplazar los ítems de la tabla por los típicos de «" + set.label + "»?")) return czRender();
   t.quote.lines = czSetLines(set); save(); czRender();
 }
-function czOpen(id) { if (cz.fresh && cz.fresh.id !== id) czLeave(); cz.view = "edit"; cz.id = id; modal = id; tab = "evaluacion"; czRender(); window.scrollTo(0, 0); }
+function czOpen(id) { if (cz.fresh && cz.fresh.id !== id) czLeave(); quoteRaciemsaIssuer(ticket(id)); cz.view = "edit"; cz.id = id; modal = id; tab = "evaluacion"; czRender(); window.scrollTo(0, 0); }
 function czBack() { czLeave(); cz.view = "home"; cz.id = null; modal = null; czRender(); window.scrollTo(0, 0); }
 
 /* ---------- Hoja: piezas comunes ---------- */
@@ -289,7 +290,8 @@ function czSellerRows(t, mode) {
 function czSheetStandard(t, mode, type) {
   const q = t.quote, cond = q.conditions || {}, v = calc(t), annex = q.annex || {};
   const sale = type === "venta", igv = czWithIgv(type);
-  const kind = igv ? "sac" : "pn", cb = czClientBlock(t, mode, type);
+  // Raciemsa va con la S.A.C.; lo ya emitido con la persona natural conserva su membrete.
+  const kind = igv || quoteIssuer(t).id === "sac" ? "sac" : "pn", cb = czClientBlock(t, mode, type);
   const editable = mode !== "pdf";
   const rows = q.lines.map((l, i) => `<tr>
       <td class="c">${editable ? `<input class="ed ed-c" value="${esc(l.qty)}" oninput="czLine(${i},'qty',this.value)">` : esc(czNum(l.qty))}</td>
@@ -750,7 +752,7 @@ function czSetCode(field) {
   const t = czCurrent(); if (!czEditable(t)) return;
   const q = t.quote, yy = iso().slice(2, 4);
   let code = field.value.replace(/\s+/g, " ").trim().slice(0, 30);
-  // «3023» o «N° 3023» se completa como 3023-26, para que Supermix y Raciemsa sigan la misma serie.
+  // «3023» o «N° 3023» se completa como 3023-26, para que siga la serie de su emisor.
   const plain = quoteSeriesNumber(code);
   if (plain) code = plain.n + "-" + (plain.yy || (q.number && /-(\d{2})$/.exec(q.number)?.[1]) || yy);
   if (q.number) {
